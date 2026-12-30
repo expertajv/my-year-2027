@@ -44,6 +44,7 @@ export function createSeed(_today: string): AppData {
     repeatMade: {},
     reviews: {},
     board: [],
+    sheet: {},
     hiddenNotes: { week: true, money: true },
   };
 }

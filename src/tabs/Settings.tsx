@@ -8,6 +8,7 @@ import { askConfirm, toast } from '../ui-store';
 import { asideCopy, cloudReady, showSignIn, myPictures, signOut, syncNow, useSync } from '../sync';
 import { packPictures, unpackPictures, usePictures } from '../lib/images';
 import { SKY_MODES } from '../model';
+import { SheetCard } from '../sheet/SheetCard';
 import { Button, Card, inputClass, NumberInput, PageHead } from '../components/ui';
 
 const ACCENTS = [['Green', '#3be477'], ['Lime', '#b9f227'], ['Teal', '#2fe0c0'], ['Amber', '#ffbe3d'], ['Coral', '#ff8a6b'], ['White', '#f2f5f2']] as const;
@@ -105,6 +106,8 @@ export function Settings() {
         </Card>
 
         <SyncCard />
+
+        <SheetCard />
 
         <Card title="Daily targets">
           <ul className="grid gap-2">

@@ -68,6 +68,10 @@ export const TILE_SIZES = ['small', 'wide', 'tall', 'large'] as const;
 export const MAX_BOARD = 60;
 /** `picture` is "mine:<key>" for the person's own, "library:<name>" for a built-in one, or empty for words. */
 const BoardItem = z.object({ id, picture: z.string().max(80).regex(/^(|mine:[a-z0-9]+|library:[a-z0-9-]+)$/), words: text, category: z.enum(CATEGORIES), size: z.enum(TILE_SIZES), goalId: id.nullable() });
+/** The web app link of the script in the person's own Google Sheet. */
+export const SHEET_SCRIPT = /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;
+// Empty when not connected, so a device that never knew can't disconnect the others.
+const Sheet = z.object({ url: z.string().max(400).regex(SHEET_SCRIPT).optional(), open: z.string().max(400).regex(/^https:\/\/docs\.google\.com\//).optional(), journal: z.boolean().optional() });
 /** Objects rather than lists, so ticks from two devices combine. */
 const marks = z.record(isoDate, z.record(id, z.literal(true)));
 
@@ -114,6 +118,7 @@ export const AppDataSchema = z.object({
   repeatMade: marks.default({}),
   reviews: z.record(isoDate, Review).default({}),
   board: z.array(BoardItem).default([]),
+  sheet: Sheet.default({}),
   /** Which "these are example numbers" notes have been dismissed. */
   hiddenNotes: z.object({ week: z.boolean(), money: z.boolean() }),
 });
