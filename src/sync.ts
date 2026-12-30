@@ -80,11 +80,21 @@ async function fetchParts(names: string[]): Promise<Row[]> {
   return out;
 }
 
+/**
+ * A copy of the app from before a section existed drops that section when it
+ * syncs. Whole sections are never deleted on purpose, so an emptied one is put
+ * back, but slowly: an old tab left open would otherwise empty it again at once.
+ */
+const SECTIONS = new Set(Object.keys(AppDataSchema.shape));
+const PUT_BACK_EVERY = 10 * 60_000;
+const putBack = new Map<string, number>();
+
 class NewerData extends Error {}
 function applyRemote(rows: Row[], meta: Meta) {
   const local = toParts(useStore.getState().data);
   const next = { ...local };
   for (const r of rows) {
+    if (r.value === null && SECTIONS.has(r.part)) continue;
     const merged = merge3(meta.parts[r.part]?.value ?? undefined, local[r.part], r.value ?? undefined);
     next[r.part] = trimPart(r.part, merged);
   }
@@ -108,8 +118,12 @@ async function round(meta: Meta) {
     const names = new Set([...Object.keys(local), ...Object.keys(meta.parts)]);
     const changes = [...names]
       .filter((p) => !same(local[p] ?? undefined, meta.parts[p]?.value ?? undefined))
+      // Leave alone anything a newer version added that this one doesn't know.
+      .filter((p) => p.includes(':') || SECTIONS.has(p))
+      .filter((p) => !(SECTIONS.has(p) && meta.parts[p]?.value === null && Date.now() - (putBack.get(p) ?? 0) < PUT_BACK_EVERY))
       .map((part) => ({ part, value: local[part] ?? null, base_rev: meta.parts[part]?.rev ?? 0 }));
     if (!changes.length) return;
+    for (const c of changes) if (meta.parts[c.part]?.value === null) putBack.set(c.part, Date.now());
     const { data, error } = await client!.rpc('save_parts', { changes });
     if (error) throw error;
     let clash = false;

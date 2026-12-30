@@ -5,7 +5,7 @@ export type Values = Record<string, string>;
 export interface Field {
   name: string;
   label: string;
-  type?: 'text' | 'textarea' | 'number' | 'money' | 'date' | 'time' | 'select' | 'country';
+  type?: 'text' | 'textarea' | 'number' | 'money' | 'date' | 'time' | 'select' | 'country' | 'days';
   value?: string | number | null;
   options?: { value: string; label: string }[];
   required?: boolean;
@@ -48,7 +48,7 @@ export const toast = (text: string) => {
   timer = setTimeout(() => useUI.setState({ toast: null }), 3000);
 };
 
-export const TABS = ['today', 'week', 'vision', 'words', 'letter', 'places', 'money', 'year', 'settings'] as const;
+export const TABS = ['today', 'week', 'habits', 'vision', 'words', 'letter', 'places', 'money', 'year', 'settings'] as const;
 export type Tab = (typeof TABS)[number];
 // "#/today/2027-03-04" opens Today on that date.
 const readHash = (): { tab: Tab; arg: string | null } => {

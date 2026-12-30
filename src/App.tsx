@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from 'react';
-import { CalendarCheck, CalendarDays, CalendarRange, Globe, Mail, Menu as MenuIcon, Settings as Cog, Target, Type, Wallet, type LucideIcon } from 'lucide-react';
-import { useData, useStore } from './store';
+import { CalendarCheck, CalendarDays, CalendarRange, Flame, Globe, Mail, Menu as MenuIcon, Settings as Cog, Target, Type, Wallet, type LucideIcon } from 'lucide-react';
+import { useData, useStore, useTasks } from './store';
 import { TABS, go, useRoute, type Tab } from './ui-store';
 import { contrast } from './lib/format';
 import { Gate } from './components/Gate';
@@ -12,6 +12,7 @@ import { DialogHost } from './components/dialogs';
 import { Button } from './components/ui';
 import { Today } from './tabs/Today';
 import { Week } from './tabs/Week';
+import { Habits } from './tabs/Habits';
 import { Vision } from './tabs/Vision';
 import { Words } from './tabs/Words';
 import { Letter } from './tabs/Letter';
@@ -23,6 +24,7 @@ import { Settings } from './tabs/Settings';
 const INFO: Record<Tab, { label: string; icon: LucideIcon; view: ComponentType }> = {
   today: { label: 'Today', icon: CalendarCheck, view: Today },
   week: { label: 'Week', icon: CalendarRange, view: Week },
+  habits: { label: 'Habits', icon: Flame, view: Habits },
   vision: { label: 'Vision', icon: Target, view: Vision },
   words: { label: 'Words', icon: Type, view: Words },
   letter: { label: 'Letter', icon: Mail, view: Letter },
@@ -47,8 +49,9 @@ export function App() {
   const day = useData((d) => d.days[today]);
   const targets = useData((d) => d.settings.targets);
   // How much of today is done, from 0 to 1. The sky gets brighter with it.
+  const tasks = useTasks(today);
   const marks = day ? [
-    ...day.tasks.map((t) => Number(t.done)), Number(day.focus?.done ?? false),
+    ...tasks.map((t) => Number(t.done)), Number(day.focus?.done ?? false),
     ...(['water', 'sleep', 'reading', 'steps'] as const).map((k) => Math.min(1, day.trackers[k] / Math.max(1, targets[k]))),
   ] : [0];
   const energy = marks.reduce((a, b) => a + b, 0) / marks.length;

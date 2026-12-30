@@ -17,6 +17,7 @@ Where things are:
 - `src/data/daily.ts`: daily greetings and focus ideas.
 - `src/cloud-config.ts`: Supabase address and publishable key. Safe to be public; the secret key must never go here.
 - `src/sync.ts`, `src/lib/merge.ts`: syncing and merging.
-- `src/model.ts`: the data model. New fields need a default, or saved planners stop loading.
+- `src/lib/habits.ts`, `src/lib/repeats.ts`: streaks and repeating tasks.
+- `src/model.ts`: the data model. New sections go in their own top-level key with a default, or saved planners stop loading.
 
 No personal planner data is in this repository.

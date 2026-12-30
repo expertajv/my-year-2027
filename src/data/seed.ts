@@ -38,6 +38,11 @@ export function createSeed(_today: string): AppData {
     },
     monthFocus: {},
     events: [],
+    habits: [],
+    habitLog: {},
+    repeats: [],
+    repeatMade: {},
+    reviews: {},
     hiddenNotes: { week: true, money: true },
   };
 }

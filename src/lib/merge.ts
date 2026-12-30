@@ -46,6 +46,8 @@ export function merge3(base: Json, mine: Json, theirs: Json): Json {
     }
     return out;
   }
+  // Both devices made this item separately: a tick on either one counts.
+  if (base === undefined && typeof mine === 'boolean' && typeof theirs === 'boolean') return mine || theirs;
   if (typeof mine === 'string' && typeof theirs === 'string' && (mine.includes('\n') || theirs.includes('\n') || mine.length > 120)) {
     if (mine.includes(theirs)) return mine;
     if (theirs.includes(mine)) return theirs;

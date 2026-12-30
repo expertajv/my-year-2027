@@ -4,6 +4,8 @@ import { produce, type Draft } from 'immer';
 import { AppDataSchema, emptyDay, emptyWeek, type AppData, type DayData, type WeekData } from './model';
 import { createSeed } from './data/seed';
 import { toISO } from './lib/date';
+import { settle, tasksOn } from './lib/repeats';
+import { useMemo } from 'react';
 
 export const STORAGE_KEY = 'my-year-planner';
 export const RESCUE_KEY = `${STORAGE_KEY}-unreadable`;
@@ -95,6 +97,15 @@ export const useDay = (iso: string): DayData => useData((d) => d.days[iso] ?? EM
 export const useWeek = (monday: string): WeekData => useData((d) => d.weeks[monday] ?? EMPTY_WEEK);
 export const updateDay = (iso: string, recipe: (day: Draft<DayData>, d: Draft<AppData>) => void) =>
   update((d) => recipe((d.days[iso] ??= emptyDay()), d));
+/** A day's tasks, including repeating ones that fall on it. */
+export function useTasks(iso: string) {
+  const day = useData((d) => d.days[iso]);
+  const repeats = useData((d) => d.repeats);
+  const made = useData((d) => d.repeatMade[iso]);
+  return useMemo(() => tasksOn({ days: day ? { [iso]: day } : {}, repeats, repeatMade: made ? { [iso]: made } : {} }, iso), [iso, day, repeats, made]);
+}
+export const updateTasks = (iso: string, recipe: (day: Draft<DayData>, d: Draft<AppData>) => void) =>
+  update((d) => recipe(settle(d, iso), d));
 export const updateWeek = (monday: string, recipe: (week: Draft<WeekData>, d: Draft<AppData>) => void) =>
   update((d) => recipe((d.weeks[monday] ??= emptyWeek()), d));
 

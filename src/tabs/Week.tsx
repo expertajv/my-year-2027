@@ -1,9 +1,11 @@
-import { Check, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ClipboardCheck, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { removeById, update, updateWeek, useData, useWeek } from '../store';
 import { HOUR_KEYS, MAX_WEEK_GOALS, newId, type HourKey, type WeekData } from '../model';
 import { addDays, longDate, shortDate, useToday, weekDays, weekdayShort, weekStart } from '../lib/date';
 import { num, plural } from '../lib/format';
-import { confirmDelete, go, openForm } from '../ui-store';
+import { confirmDelete, go, openForm, useRoute } from '../ui-store';
+import { tasksOn } from '../lib/repeats';
+import { Review } from './Review';
 import { Button, Card, Empty, ExampleNote, IconButton, inputClass, Menu, PageHead, Stepper } from '../components/ui';
 import { MOOD_INFO } from './Today';
 import { useState } from 'react';
@@ -27,7 +29,51 @@ function goalForm(monday: string, goal?: WeekData['goals'][number]) {
   });
 }
 
+export function FocusGoals({ monday, title = 'Focus goals' }: { monday: string; title?: string }) {
+  const week = useWeek(monday);
+  const last = useWeek(addDays(monday, -7));
+  return (
+        <Card title={title} action={week.goals.length < MAX_WEEK_GOALS ? <Button icon={Plus} onClick={() => goalForm(monday)}>Goal</Button> : <span className="text-sm text-soft">{MAX_WEEK_GOALS} of {MAX_WEEK_GOALS}, the most for one week</span>}>
+          {week.goals.length === 0 && (
+            <Empty>
+              No focus goals for this week.
+              {last.goals.length > 0 && <Button icon={Copy} className="mt-3 flex" onClick={() => updateWeek(monday, (w) => { w.goals = last.goals.map((g) => ({ ...g, id: newId(), done: 0 })); })}>Copy last week’s goals</Button>}
+            </Empty>
+          )}
+          <ul className="grid gap-4">
+            {week.goals.map((g) => (
+              <li key={g.id}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 break-words font-medium">{g.title} <span className={`text-sm font-normal tabular-nums ${g.done >= g.target ? 'text-accent' : 'text-soft'}`}>{g.done >= g.target ? 'done' : `${g.done} of ${g.target}`}</span></p>
+                  <Menu label={`Options for ${g.title}`} items={[
+                    { label: 'Edit', icon: Pencil, run: () => goalForm(monday, g) },
+                    { label: 'Delete', icon: Trash2, danger: true, run: () => confirmDelete(g.title, () => updateWeek(monday, (w) => removeById(w.goals, g.id))) },
+                  ]} />
+                </div>
+                <div role="group" aria-label={`${g.title} progress`} className="mt-1 flex flex-wrap gap-1.5">
+                  {Array.from({ length: g.target }, (_, i) => {
+                    const on = i < g.done;
+                    return (
+                      <button key={i} type="button" aria-pressed={on} aria-label={`${i + 1} of ${g.target}`} onClick={(e) => { updateWeek(monday, (w) => { const x = w.goals.find((y) => y.id === g.id); if (x) x.done = g.done === i + 1 ? i : i + 1; }); if (!on) celebrate(e.currentTarget, i + 1 === g.target); }}
+                        className={`grid size-9 place-items-center rounded-lg border transition active:scale-90 ${on ? 'border-accent bg-accent text-on-accent' : 'border-edge/70 hover:border-accent'}`}>
+                        {on && <Check size={17} strokeWidth={3} className="animate-pop" aria-hidden />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+  );
+}
+
 export function Week() {
+  const { arg } = useRoute();
+  return arg ? <Review key={weekStart(arg)} monday={weekStart(arg)} /> : <WeekPlan />;
+}
+
+function WeekPlan() {
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
   const thisWeek = weekStart(today);
@@ -35,7 +81,8 @@ export function Week() {
   const days = weekDays(monday);
   const week = useWeek(monday);
   const last = useWeek(addDays(monday, -7));
-  const allDays = useData((d) => d.days);
+  const all = useData((d) => d);
+  const allDays = all.days;
   const hideNote = useData((d) => d.hiddenNotes.week);
   const total = HOUR_KEYS.reduce((n, k) => n + week.hours[k], 0);
   const most = Math.max(...HOUR_KEYS.map((k) => week.hours[k]), 1);
@@ -44,7 +91,8 @@ export function Week() {
   return (
     <>
       <PageHead title={picked ? `Week of ${shortDate(monday)}` : 'This week'} sub={`${shortDate(monday)} to ${shortDate(days[6]!)}`} action={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {monday <= thisWeek && <Button icon={ClipboardCheck} onClick={() => go('week', monday)}>{all.reviews[monday]?.done ? 'See review' : 'Weekly review'}</Button>}
           {picked && <Button variant="text" onClick={() => setPicked(null)}>Back to this week</Button>}
           <IconButton label="Previous week" icon={ChevronLeft} className="border border-line" onClick={() => turn(-1)} />
           <IconButton label="Next week" icon={ChevronRight} className="border border-line" onClick={() => turn(1)} />
@@ -53,8 +101,9 @@ export function Week() {
       <ul className="mb-5 grid grid-cols-1 gap-2 sm:grid-cols-4 xl:grid-cols-7">
         {days.map((iso) => {
           const day = allDays[iso];
-          const done = day?.tasks.filter((t) => t.done).length ?? 0;
-          const count = day?.tasks.length ?? 0;
+          const tasks = tasksOn(all, iso);
+          const done = tasks.filter((t) => t.done).length;
+          const count = tasks.length;
           const Mood = day?.mood ? MOOD_INFO[day.mood] : null;
           const now = iso === today;
           return (
@@ -94,38 +143,7 @@ export function Week() {
           </ul>
         </Card>
 
-        <Card title="Focus goals" action={week.goals.length < MAX_WEEK_GOALS ? <Button icon={Plus} onClick={() => goalForm(monday)}>Goal</Button> : <span className="text-sm text-soft">{MAX_WEEK_GOALS} of {MAX_WEEK_GOALS}, the most for one week</span>}>
-          {week.goals.length === 0 && (
-            <Empty>
-              No focus goals for this week.
-              {last.goals.length > 0 && <Button icon={Copy} className="mt-3 flex" onClick={() => updateWeek(monday, (w) => { w.goals = last.goals.map((g) => ({ ...g, id: newId(), done: 0 })); })}>Copy last week’s goals</Button>}
-            </Empty>
-          )}
-          <ul className="grid gap-4">
-            {week.goals.map((g) => (
-              <li key={g.id}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="min-w-0 break-words font-medium">{g.title} <span className={`text-sm font-normal tabular-nums ${g.done >= g.target ? 'text-accent' : 'text-soft'}`}>{g.done >= g.target ? 'done' : `${g.done} of ${g.target}`}</span></p>
-                  <Menu label={`Options for ${g.title}`} items={[
-                    { label: 'Edit', icon: Pencil, run: () => goalForm(monday, g) },
-                    { label: 'Delete', icon: Trash2, danger: true, run: () => confirmDelete(g.title, () => updateWeek(monday, (w) => removeById(w.goals, g.id))) },
-                  ]} />
-                </div>
-                <div role="group" aria-label={`${g.title} progress`} className="mt-1 flex flex-wrap gap-1.5">
-                  {Array.from({ length: g.target }, (_, i) => {
-                    const on = i < g.done;
-                    return (
-                      <button key={i} type="button" aria-pressed={on} aria-label={`${i + 1} of ${g.target}`} onClick={(e) => { updateWeek(monday, (w) => { const x = w.goals.find((y) => y.id === g.id); if (x) x.done = g.done === i + 1 ? i : i + 1; }); if (!on) celebrate(e.currentTarget, i + 1 === g.target); }}
-                        className={`grid size-9 place-items-center rounded-lg border transition active:scale-90 ${on ? 'border-accent bg-accent text-on-accent' : 'border-edge/70 hover:border-accent'}`}>
-                        {on && <Check size={17} strokeWidth={3} className="animate-pop" aria-hidden />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <FocusGoals monday={monday} />
 
         <Card title="What will I do differently next week?" className="lg:col-span-2">
           {last.nextWeek.trim() && <p className="mb-3 whitespace-pre-wrap break-words text-soft"><span className="text-ink">Last week you wrote:</span> {last.nextWeek}</p>}

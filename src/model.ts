@@ -58,6 +58,15 @@ const SpendMonth = z.object({ budget: money, categories: z.array(z.object({ id, 
 const YearEvent = z.object({ id, date: isoDate, title: text, type: z.enum(EVENT_TYPES) });
 const Targets = z.object({ water: count, sleep: count, training: z.number().min(0).max(7), reading: count, steps: count });
 
+/** Where a habit's ticks come from: by hand, or from something already logged. */
+export const HABIT_SOURCES = ['tick', 'training', 'water', 'sleep', 'reading', 'steps', 'journal'] as const;
+const Habit = z.object({ id, title: text, source: z.enum(HABIT_SOURCES), perWeek: z.number().int().min(1).max(7) });
+/** Monday is 0. `until` is the last day it appears, or null while it is running. */
+const Repeat = z.object({ id, title: text, priority: z.enum(PRIORITIES), days: z.array(z.number().int().min(0).max(6)), from: isoDate, until: isoDate.nullable() });
+const Review = z.object({ done: z.boolean(), well: longText, hard: longText });
+/** Objects rather than lists, so ticks from two devices combine. */
+const marks = z.record(isoDate, z.record(id, z.literal(true)));
+
 export const AppDataSchema = z.object({
   version: z.literal(1),
   settings: z.object({
@@ -92,6 +101,14 @@ export const AppDataSchema = z.object({
   }),
   monthFocus: z.record(monthKey, z.array(CheckItem).max(MAX_MONTH_FOCUS)),
   events: z.array(YearEvent),
+  // Added later. New sections go in their own top-level key with a default, so
+  // planners saved before them still load and older open copies leave them be.
+  habits: z.array(Habit).default([]),
+  habitLog: marks.default({}),
+  repeats: z.array(Repeat).default([]),
+  /** Repeating tasks already placed on a day, so a deleted one stays deleted. */
+  repeatMade: marks.default({}),
+  reviews: z.record(isoDate, Review).default({}),
   /** Which "these are example numbers" notes have been dismissed. */
   hiddenNotes: z.object({ week: z.boolean(), money: z.boolean() }),
 });
@@ -107,6 +124,9 @@ export type TripItem = z.infer<typeof Trip>;
 export type JarItem = z.infer<typeof Jar>;
 export type EventItem = z.infer<typeof YearEvent>;
 export type SpendMonthData = z.infer<typeof SpendMonth>;
+export type HabitItem = z.infer<typeof Habit>;
+export type HabitSource = (typeof HABIT_SOURCES)[number];
+export type RepeatItem = z.infer<typeof Repeat>;
 export type Priority = (typeof PRIORITIES)[number];
 export type TripStatus = (typeof TRIP_STATUSES)[number];
 export type TrackerKey = (typeof TRACKER_KEYS)[number];

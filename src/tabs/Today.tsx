@@ -1,7 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Angry, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Clock, CornerUpLeft, Frown, Laugh, Meh, Pencil, Plus, Smile, Trash2, type LucideIcon } from 'lucide-react';
-import { move, removeById, update, updateDay, useData, useDay } from '../store';
-import { emptyDay, MOODS, newId, PRIORITIES, TRACKER_KEYS, type Priority, type ScheduleEntry, type TaskItem, type TrackerKey } from '../model';
+import { Angry, ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Clock, CornerUpLeft, Frown, Laugh, Meh, Pencil, Plus, Repeat, Smile, Trash2, type LucideIcon } from 'lucide-react';
+import { move, removeById, update, updateDay, updateTasks, useData, useDay, useTasks } from '../store';
+import { describeDays, isRepeated, weekdayIndex, repeatOf, saveRepeat, settle, stopRepeat } from '../lib/repeats';
+import { HabitsToday } from './Habits';
+import { MOODS, newId, PRIORITIES, TRACKER_KEYS, type Priority, type ScheduleEntry, type RepeatItem, type TaskItem, type TrackerKey } from '../model';
 import { addDays, clock, dailyIndex, daysBetween, greeting, longDate, mediumDate, useNow, useToday, weekDays, weekStart } from '../lib/date';
 import { num, plural } from '../lib/format';
 import { letterLines, letterState } from '../lib/letter';
@@ -24,11 +26,13 @@ function taskForm(iso: string, where: 'day' | 'later', task?: TaskItem) {
     fields: [
       { name: 'title', label: 'Task', required: true, value: task?.title },
       { name: 'priority', label: 'Priority', type: 'select', options: priorityOptions, value: task?.priority ?? 'medium' },
+      ...(where === 'day' && !task ? [{ name: 'days', label: 'Repeat every week on', type: 'days' as const, hint: 'Leave empty for a one-off task.' }] : []),
     ],
     onSave: (v) => {
       const next = { title: v.title!, priority: v.priority as Priority };
+      if (v.days) return update((d) => saveRepeat(d, { ...next, days: v.days!.split(',').map(Number) }, iso, iso));
       update((d) => {
-        const list = where === 'later' ? d.later : (d.days[iso] ??= emptyDay()).tasks;
+        const list = where === 'later' ? d.later : settle(d, iso).tasks;
         const found = task && list.find((t) => t.id === task.id);
         if (found) Object.assign(found, next);
         else list.push({ id: newId(), done: false, ...next });
@@ -36,6 +40,24 @@ function taskForm(iso: string, where: 'day' | 'later', task?: TaskItem) {
     },
   });
 }
+function repeatForm(today: string, repeat?: RepeatItem, from?: { task: TaskItem; iso: string }) {
+  openForm({
+    title: repeat ? 'Edit repeating task' : 'Make it repeat',
+    fields: [
+      { name: 'title', label: 'Task', required: true, value: repeat?.title ?? from?.task.title },
+      { name: 'priority', label: 'Priority', type: 'select', options: priorityOptions, value: repeat?.priority ?? from?.task.priority ?? 'medium' },
+      { name: 'days', label: 'Repeat every week on', type: 'days', required: true, value: repeat?.days.join(','), hint: repeat ? 'Changes start from today. Past days stay as they were.' : undefined },
+    ],
+    onSave: (v) => update((d) => {
+      // A one-off that starts repeating is replaced by its repeating self, unless it's already done.
+      const day = from && d.days[from.iso];
+      if (day && !from.task.done) removeById(day.tasks, from.task.id);
+      saveRepeat(d, { title: v.title!, priority: v.priority as Priority, days: v.days!.split(',').map(Number) }, from && !from.task.done ? from.iso : today, today, repeat);
+    }),
+  });
+}
+const stopForm = (r: RepeatItem, today: string) => confirmDelete(r.title, () => update((d) => stopRepeat(d, r.id, today)));
+
 function scheduleForm(iso: string, item?: ScheduleEntry) {
   openForm({
     title: item ? 'Edit schedule' : 'Add to schedule',
@@ -59,7 +81,7 @@ function TaskRow({ task, menu, onToggle, onEdit, drag, marked }: { task: TaskIte
       {onToggle && <Checkbox checked={task.done} onChange={onToggle} label={`Done: ${task.title}`} />}
       <button type="button" onClick={onEdit} className="min-w-0 flex-1 rounded text-left">
         <span className={`block break-words transition-colors ${task.done ? 'text-soft line-through' : ''}`}>{task.title}</span>
-        <span className={`text-sm ${task.done ? 'text-soft' : PRIORITY_STYLE[task.priority]}`}>{PRIORITY_LABEL[task.priority]}</span>
+        <span className={`text-sm ${task.done ? 'text-soft' : PRIORITY_STYLE[task.priority]}`}>{PRIORITY_LABEL[task.priority]}{isRepeated(task) && <span className="font-normal text-soft"> · <Repeat size={13} className="inline align-[-1px]" aria-hidden /> repeats</span>}</span>
       </button>
       <span className="-my-1">{menu}</span>
     </li>
@@ -67,12 +89,14 @@ function TaskRow({ task, menu, onToggle, onEdit, drag, marked }: { task: TaskIte
 }
 
 function Tasks({ iso }: { iso: string }) {
-  const { tasks } = useDay(iso);
+  const today = useToday();
+  const repeats = useData((d) => d.repeats);
+  const tasks = useTasks(iso);
   const dragId = useRef<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const before = addDays(iso, -1);
-  const unfinished = useDay(before).tasks.filter((t) => !t.done);
-  const shift = (from: number, to: number) => updateDay(iso, (d) => move(d.tasks, from, to));
+  const unfinished = useDay(before).tasks.filter((t) => !t.done && !isRepeated(t));
+  const shift = (from: number, to: number) => updateTasks(iso, (d) => move(d.tasks, from, to));
   const left = tasks.filter((t) => !t.done).length;
 
   return (
@@ -83,7 +107,7 @@ function Tasks({ iso }: { iso: string }) {
             <TaskRow
               key={t.id} marked={over === t.id}
               task={t} onEdit={() => taskForm(iso, 'day', t)}
-              onToggle={() => updateDay(iso, (d) => { const x = d.tasks.find((y) => y.id === t.id); if (x) x.done = !x.done; })}
+              onToggle={() => updateTasks(iso, (d) => { const x = d.tasks.find((y) => y.id === t.id); if (x) x.done = !x.done; })}
               drag={{
                 draggable: true,
                 onDragStart: (e: DragEvent) => { dragId.current = t.id; e.dataTransfer!.setData('text/plain', t.title); },
@@ -95,20 +119,24 @@ function Tasks({ iso }: { iso: string }) {
                 { label: 'Edit', icon: Pencil, run: () => taskForm(iso, 'day', t) },
                 { label: 'Move up', icon: ArrowUp, disabled: i === 0, run: () => shift(i, i - 1) },
                 { label: 'Move down', icon: ArrowDown, disabled: i === tasks.length - 1, run: () => shift(i, i + 1) },
-                { label: 'Move to Later', icon: Clock, run: () => { updateDay(iso, (d, all) => { removeById(d.tasks, t.id); all.later.push({ ...t, done: false }); }); toast('Moved to Later'); } },
-                { label: 'Delete', icon: Trash2, danger: true, run: () => confirmDelete(t.title, () => updateDay(iso, (d) => removeById(d.tasks, t.id))) },
+                (() => {
+                  const r = repeatOf(t, repeats);
+                  return r && !r.until ? { label: 'Edit repeat', icon: Repeat, run: () => repeatForm(today, r) } : { label: 'Make it repeat', icon: Repeat, run: () => repeatForm(today, undefined, { task: t, iso }) };
+                })(),
+                { label: 'Move to Later', icon: Clock, run: () => { updateTasks(iso, (d, all) => { removeById(d.tasks, t.id); all.later.push({ ...t, id: newId(), done: false }); }); toast('Moved to Later'); } },
+                { label: 'Delete', icon: Trash2, danger: true, run: () => confirmDelete(t.title, () => updateTasks(iso, (d) => removeById(d.tasks, t.id))) },
               ]} />}
             />
         ))}
       </ul>
-      <QuickAdd label="Add a task" placeholder="Add a task" onAdd={(title) => updateDay(iso, (d) => { d.tasks.push({ id: newId(), title, priority: 'medium', done: false }); })} />
+      <QuickAdd label="Add a task" placeholder="Add a task" onAdd={(title) => updateTasks(iso, (d) => { d.tasks.push({ id: newId(), title, priority: 'medium', done: false }); })} />
       {unfinished.length > 0 && (
         <Button variant="text" icon={CornerUpLeft} className="mt-2" onClick={() => {
           update((d) => {
             const from = d.days[before]!;
-            const to = (d.days[iso] ??= emptyDay());
-            to.tasks.push(...from.tasks.filter((t) => !t.done));
-            from.tasks = from.tasks.filter((t) => t.done);
+            const open = (t: TaskItem) => !t.done && !isRepeated(t);
+            settle(d, iso).tasks.push(...from.tasks.filter(open));
+            from.tasks = from.tasks.filter((t) => !open(t));
           });
           toast(`Moved ${plural(unfinished.length, 'task')}`);
         }}>Bring over {plural(unfinished.length, 'unfinished task')} from the day before</Button>
@@ -125,7 +153,7 @@ function Later({ iso, isToday }: { iso: string; isToday: boolean }) {
       {later.length === 0 && <Empty>Nothing parked. Things that can wait go here, on no particular date.</Empty>}
       <ul className="-mr-1">
         {later.map((t, i) => {
-          const pull = () => { updateDay(iso, (d, all) => { removeById(all.later, t.id); d.tasks.push({ ...t }); }); toast(`Moved to ${day}`); };
+          const pull = () => { updateTasks(iso, (d, all) => { removeById(all.later, t.id); d.tasks.push({ ...t }); }); toast(`Moved to ${day}`); };
           return (
             <TaskRow key={t.id} task={t} onEdit={() => taskForm(iso, 'later', t)} menu={
               <span className="flex">
@@ -140,6 +168,26 @@ function Later({ iso, isToday }: { iso: string; isToday: boolean }) {
               </span>} />
           );
         })}
+      </ul>
+    </Card>
+  );
+}
+
+function Repeats() {
+  const today = useToday();
+  const all = useData((d) => d.repeats);
+  const running = all.filter((r) => !r.until);
+  if (!running.length) return null;
+  return (
+    <Card title="Repeating tasks">
+      <ul className="-mr-1">
+        {running.map((r) => (
+          <li key={r.id} className="flex items-center gap-3 py-2 pl-1">
+            <span className="min-w-0 flex-1 break-words">{r.title}<span className="block text-sm text-soft">{describeDays(r.days)}</span></span>
+            <IconButton label={`Edit repeat ${r.title}`} icon={Pencil} onClick={() => repeatForm(today, r)} />
+            <IconButton label={`Stop repeating ${r.title}`} icon={Trash2} onClick={() => stopForm(r, today)} />
+          </li>
+        ))}
       </ul>
     </Card>
   );
@@ -180,7 +228,7 @@ function Schedule({ iso, nowTime }: { iso: string; nowTime: string | null }) {
         {schedule.length > 0 && (
           <Button variant="text" onClick={() => {
             update((d) => {
-              d.usualDay = { schedule: schedule.map(({ time, title }) => ({ time, title })), tasks: day.tasks.map(({ title, priority }) => ({ title, priority })) };
+              d.usualDay = { schedule: schedule.map(({ time, title }) => ({ time, title })), tasks: day.tasks.filter((t) => !isRepeated(t)).map(({ title, priority }) => ({ title, priority })) };
             });
             toast('Empty days can now be filled with this plan');
           }}>Save this as my usual day</Button>
@@ -254,6 +302,21 @@ function Mood({ iso, isToday }: { iso: string; isToday: boolean }) {
   );
 }
 
+/** Sunday for the week ending, and until Wednesday if it was missed. */
+function ReviewNudge({ today }: { today: string }) {
+  const reviews = useData((d) => d.reviews);
+  const days = useData((d) => d.days);
+  const day = weekdayIndex(today);
+  const monday = day === 6 ? weekStart(today) : addDays(weekStart(today), -7);
+  if ((day > 2 && day !== 6) || reviews[monday]?.done || !weekDays(monday).some((d) => days[d])) return null;
+  return (
+    <section aria-label="Weekly review" className="lit is-now mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-5">
+      <div><h2 className="text-xl font-semibold">Your week is ready to look back on</h2><p className="text-soft">Five minutes: what happened, what to change, what’s next.</p></div>
+      <Button variant="primary" onClick={() => go('week', monday)}>Start the review</Button>
+    </section>
+  );
+}
+
 export function Today() {
   const { arg } = useRoute();
   const today = useToday();
@@ -263,7 +326,7 @@ export function Today() {
   const { name, year } = useData((d) => d.settings);
   const words = useData((d) => d.words);
   const letter = useData((d) => d.letter);
-  const { tasks } = useDay(iso);
+  const tasks = useTasks(iso);
   const next = nextTask(tasks);
 
   const word = words[dailyIndex(iso, words.length)];
@@ -315,6 +378,7 @@ export function Today() {
         </div>
       </header>
 
+      {isToday && <ReviewNudge today={today} />}
       <div className="mb-5"><DailyFocus key={iso} iso={iso} isToday={isToday} /></div>
 
       <section aria-label="Do this next" className={`lit mb-5 rounded-2xl p-5 sm:p-6 ${next ? 'is-now' : ''}`}>
@@ -324,7 +388,7 @@ export function Today() {
               <h2 className="font-sans text-sm font-semibold tracking-normal text-accent">Do this next</h2>
               <p className="mt-1 break-words font-display text-2xl font-semibold leading-snug">{next.title}</p>
             </div>
-            <Button variant="primary" className="min-h-12 px-5 text-base" onClick={(e) => { celebrate(e.currentTarget, tasks.filter((t) => !t.done).length === 1); updateDay(iso, (d) => { const x = d.tasks.find((t) => t.id === next.id); if (x) x.done = true; }); }}>Mark done</Button>
+            <Button variant="primary" className="min-h-12 px-5 text-base" onClick={(e) => { celebrate(e.currentTarget, tasks.filter((t) => !t.done).length === 1); updateTasks(iso, (d) => { const x = d.tasks.find((t) => t.id === next.id); if (x) x.done = true; }); }}>Mark done</Button>
           </div>
         ) : (
           <div>
@@ -339,8 +403,10 @@ export function Today() {
           <Tasks iso={iso} />
           <Schedule iso={iso} nowTime={isToday ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` : null} />
           <Later iso={iso} isToday={isToday} />
+          <Repeats />
         </div>
         <div className="grid min-w-0 gap-5">
+          <HabitsToday iso={iso} />
           <Mood key={iso} iso={iso} isToday={isToday} />
           <Trackers iso={iso} />
           {state === 'draft' && isToday && (

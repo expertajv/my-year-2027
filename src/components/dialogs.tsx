@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useUI, toast, type Field, type FormRequest, type Values } from '../ui-store';
 import { parseNumber, num, rupees } from '../lib/format';
 import { COUNTRY_NAMES, findCountry } from '../data/cities';
+import { DAY_NAMES } from '../lib/repeats';
 import { Button, inputClass } from './ui';
 
 function Dialog({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
@@ -23,6 +24,7 @@ function Dialog({ labelledBy, onClose, children }: { labelledBy: string; onClose
 
 function check(f: Field, raw: string): string {
   const v = raw.trim();
+  if (!v && f.required && f.type === 'days') return 'Pick at least one day.';
   if (!v) return f.required ? `Fill in ${f.label.toLowerCase()}.` : '';
   if (f.type === 'number' || f.type === 'money') {
     const n = parseNumber(v);
@@ -43,6 +45,10 @@ function FormDialog({ form }: { form: FormRequest }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const close = () => useUI.setState({ form: null });
 
+  const setValue = (name: string, v: string) => {
+    setValues((old) => ({ ...old, [name]: v }));
+    setErrors((old) => ({ ...old, [name]: '' }));
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const found: Record<string, string> = {};
@@ -78,6 +84,27 @@ function FormDialog({ form }: { form: FormRequest }) {
                 setErrors({ ...errors, [f.name]: '' });
               },
             };
+            if (f.type === 'days') {
+              const on = values[f.name] ? values[f.name]!.split(',').map(Number) : [];
+              const put = (list: number[]) => setValue(f.name, [...list].sort((a, b) => a - b).join(','));
+              return (
+                <fieldset key={f.name} className="col-span-2">
+                  <legend className="mb-1 text-sm font-medium">{f.label}{!f.required && <span className="font-normal text-soft"> (optional)</span>}</legend>
+                  <div className="grid grid-cols-7 gap-1">
+                    {DAY_NAMES.map((d, i) => (
+                      <button key={d} id={i === 0 ? id : undefined} type="button" aria-pressed={on.includes(i)} onClick={() => put(on.includes(i) ? on.filter((x) => x !== i) : [...on, i])}
+                        className={`min-h-11 rounded-lg border text-sm transition active:scale-95 ${on.includes(i) ? 'border-accent bg-accent font-semibold text-on-accent' : 'border-edge/60 hover:border-accent'}`}>{d}</button>
+                    ))}
+                  </div>
+                  <div className="mt-1 flex flex-wrap">
+                    <Button variant="text" onClick={() => put([0, 1, 2, 3, 4, 5, 6])}>Every day</Button>
+                    <Button variant="text" onClick={() => put([0, 1, 2, 3, 4])}>Weekdays</Button>
+                    {on.length > 0 && <Button variant="text" onClick={() => put([])}>Clear</Button>}
+                  </div>
+                  {errors[f.name] ? <p role="alert" className="text-sm text-danger">{errors[f.name]}</p> : f.hint && <p className="text-sm text-soft">{f.hint}</p>}
+                </fieldset>
+              );
+            }
             return (
               <div key={f.name} className={f.half ? 'col-span-2 min-[420px]:col-span-1' : 'col-span-2'}>
                 <label htmlFor={id} className="mb-1 block text-sm font-medium">
