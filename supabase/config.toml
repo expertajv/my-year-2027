@@ -1,0 +1,12 @@
+project_id = "my-year-2027"
+
+[auth]
+site_url = "https://expertajv.github.io/my-year-2027/"
+# Anyone can make an account. The database rules keep each planner private to it.
+enable_signup = true
+
+[auth.email]
+enabled = true
+# Supabase's built-in email only reaches the project's own team, so new people
+# could never confirm. Turn this on after adding an email service (custom SMTP).
+enable_confirmations = false
