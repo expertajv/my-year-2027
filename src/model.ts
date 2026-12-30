@@ -64,6 +64,10 @@ const Habit = z.object({ id, title: text, source: z.enum(HABIT_SOURCES), perWeek
 /** Monday is 0. `until` is the last day it appears, or null while it is running. */
 const Repeat = z.object({ id, title: text, priority: z.enum(PRIORITIES), days: z.array(z.number().int().min(0).max(6)), from: isoDate, until: isoDate.nullable() });
 const Review = z.object({ done: z.boolean(), well: longText, hard: longText });
+export const TILE_SIZES = ['small', 'wide', 'tall', 'large'] as const;
+export const MAX_BOARD = 60;
+/** `picture` is "mine:<key>" for the person's own, "library:<name>" for a built-in one, or empty for words. */
+const BoardItem = z.object({ id, picture: z.string().max(80).regex(/^(|mine:[a-z0-9]+|library:[a-z0-9-]+)$/), words: text, category: z.enum(CATEGORIES), size: z.enum(TILE_SIZES), goalId: id.nullable() });
 /** Objects rather than lists, so ticks from two devices combine. */
 const marks = z.record(isoDate, z.record(id, z.literal(true)));
 
@@ -109,6 +113,7 @@ export const AppDataSchema = z.object({
   /** Repeating tasks already placed on a day, so a deleted one stays deleted. */
   repeatMade: marks.default({}),
   reviews: z.record(isoDate, Review).default({}),
+  board: z.array(BoardItem).default([]),
   /** Which "these are example numbers" notes have been dismissed. */
   hiddenNotes: z.object({ week: z.boolean(), money: z.boolean() }),
 });
@@ -124,6 +129,8 @@ export type TripItem = z.infer<typeof Trip>;
 export type JarItem = z.infer<typeof Jar>;
 export type EventItem = z.infer<typeof YearEvent>;
 export type SpendMonthData = z.infer<typeof SpendMonth>;
+export type BoardTile = z.infer<typeof BoardItem>;
+export type Category = (typeof CATEGORIES)[number];
 export type HabitItem = z.infer<typeof Habit>;
 export type HabitSource = (typeof HABIT_SOURCES)[number];
 export type RepeatItem = z.infer<typeof Repeat>;

@@ -7,6 +7,7 @@ import { CLOUD } from './cloud-config';
 import { AppDataSchema, type AppData } from './model';
 import { DEFAULT_NAME } from './data/seed';
 import { clearLocal, isFresh, onLocalChange, replaceAll, update, useStore } from './store';
+import { allUploaded, cloud, forgetPictures, syncPictures } from './lib/images';
 import { fromParts, merge3, same, toParts, trimPart } from './lib/merge';
 
 const META_KEY = 'my-year-planner-sync';
@@ -89,6 +90,9 @@ const SECTIONS = new Set(Object.keys(AppDataSchema.shape));
 const PUT_BACK_EVERY = 10 * 60_000;
 const putBack = new Map<string, number>();
 
+const blank = (v: unknown) => typeof v === 'object' && v !== null && Object.keys(v).length === 0;
+export const myPictures = (d: AppData) => [...new Set(d.board.filter((b) => b.picture.startsWith('mine:')).map((b) => b.picture.slice(5)))];
+
 class NewerData extends Error {}
 function applyRemote(rows: Row[], meta: Meta) {
   const local = toParts(useStore.getState().data);
@@ -120,7 +124,7 @@ async function round(meta: Meta) {
       .filter((p) => !same(local[p] ?? undefined, meta.parts[p]?.value ?? undefined))
       // Leave alone anything a newer version added that this one doesn't know.
       .filter((p) => p.includes(':') || SECTIONS.has(p))
-      .filter((p) => !(SECTIONS.has(p) && meta.parts[p]?.value === null && Date.now() - (putBack.get(p) ?? 0) < PUT_BACK_EVERY))
+      .filter((p) => !(SECTIONS.has(p) && meta.parts[p]?.value === null && (blank(local[p]) || Date.now() - (putBack.get(p) ?? 0) < PUT_BACK_EVERY)))
       .map((part) => ({ part, value: local[part] ?? null, base_rev: meta.parts[part]?.rev ?? 0 }));
     if (!changes.length) return;
     for (const c of changes) if (meta.parts[c.part]?.value === null) putBack.set(c.part, Date.now());
@@ -161,6 +165,8 @@ export function syncNow(): Promise<void> {
             meta = readMeta() ?? { userId: userId!, parts: {} };
           }
           await round(meta);
+          // Only tidy when the board really is what the account holds.
+          void syncPictures(myPictures(useStore.getState().data), meta.parts.board?.value != null);
         });
         if (useSync.getState().phase === 'choose') return;
         set({ phase: 'synced', message: '' });
@@ -229,10 +235,14 @@ export async function signUp(name: string, email: string, password: string): Pro
 export async function signOut(): Promise<boolean> {
   await syncNow();
   if (useSync.getState().phase !== 'synced') return false;
+  const mine = myPictures(useStore.getState().data);
+  await syncPictures(mine, false);
+  if (!(await allUploaded(mine).catch(() => true))) return false;
   await client!.auth.signOut({ scope: 'local' });
   localStorage.removeItem(META_KEY);
   localStorage.removeItem(ASIDE_KEY);
   clearLocal();
+  await forgetPictures().catch(() => {});
   return true;
 }
 export const stayLocal = () => { switchOwner(null); localStorage.setItem(LOCAL_ONLY_KEY, '1'); set({ phase: 'local' }); };
@@ -251,6 +261,8 @@ async function start() {
     const next = session?.user.id ?? null;
     if (next && next === userId) return;
     userId = next;
+    cloud.client = client;
+    cloud.uid = next;
     if (channel) { void client!.removeChannel(channel); channel = null; }
     if (!next) {
       set({ phase: localStorage.getItem(LOCAL_ONLY_KEY) ? 'local' : 'signedOut', email: null, message: '' });

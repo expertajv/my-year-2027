@@ -3,9 +3,10 @@ import { Check, Download, RotateCcw, Upload } from 'lucide-react';
 import { readBackup, replaceAll, RESCUE_KEY, resetToSeed, update, useData, useStore } from '../store';
 import { TRACKER_KEYS, type TrackerKey } from '../model';
 import { toISO } from '../lib/date';
-import { contrast } from '../lib/format';
+import { contrast, plural } from '../lib/format';
 import { askConfirm, toast } from '../ui-store';
-import { asideCopy, cloudReady, showSignIn, signOut, syncNow, useSync } from '../sync';
+import { asideCopy, cloudReady, showSignIn, myPictures, signOut, syncNow, useSync } from '../sync';
+import { packPictures, unpackPictures, usePictures } from '../lib/images';
 import { SKY_MODES } from '../model';
 import { Button, Card, inputClass, NumberInput, PageHead } from '../components/ui';
 
@@ -50,6 +51,7 @@ export function Settings() {
     if ('error' in result) return setImportError(result.error);
     setImportError('');
     if (await askConfirm({ title: 'Replace everything with this backup?', body: `“${picked.name}” will take the place of what’s in the planner now. Export first if you want to keep it.`, action: 'Replace', danger: true })) {
+      await unpackPictures(result.pictures).catch(() => toast('Some pictures could not be restored'));
       replaceAll(result.data);
       setNameDraft(result.data.settings.name);
       toast('Backup loaded');
@@ -116,9 +118,9 @@ export function Settings() {
         </Card>
 
         <Card title="Your data">
-          <p className="mb-4 text-soft">{synced ? 'Your planner is kept in your own database. An exported file is still a good backup.' : 'Everything lives in this browser only. Clearing its site data erases the planner, so export a backup now and then.'} The file is plain text and includes your letter.</p>
+          <p className="mb-4 text-soft">{synced ? 'Your planner is kept in your own database. An exported file is still a good backup.' : 'Everything lives in this browser only. Clearing its site data erases the planner, so export a backup now and then.'} The file includes your letter and pictures, and isn’t locked.</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" icon={Download} onClick={() => { download(`planner-${year}-backup-${toISO(new Date())}.json`, JSON.stringify(useStore.getState().data, null, 2)); toast('Backup downloaded'); }}>Export JSON</Button>
+            <Button variant="primary" icon={Download} onClick={async () => { const { data } = useStore.getState(); download(`planner-${year}-backup-${toISO(new Date())}.json`, JSON.stringify({ ...data, pictures: await packPictures(myPictures(data)).catch(() => ({})) }, null, 2)); toast('Backup downloaded'); }}>Export JSON</Button>
             <Button icon={Upload} onClick={() => file.current?.click()}>Import JSON</Button>
             <Button icon={RotateCcw} onClick={reset}>Start over</Button>
             {rescue && <Button icon={Download} onClick={() => download('planner-unreadable-copy.json', rescue)}>Download the unreadable copy</Button>}
@@ -134,6 +136,7 @@ export function Settings() {
 
 function SyncCard() {
   const { phase, email, message } = useSync();
+  const waiting = usePictures((s) => s.waiting);
   if (!cloudReady) return <Card title="Sync"><p className="text-soft">Not connected to a database yet, so this planner stays on this device.</p></Card>;
   if (!email) return (
     <Card title="Sync">
@@ -145,6 +148,7 @@ function SyncCard() {
     <Card title="Sync">
       <p className="break-words">Signed in as <strong>{email}</strong></p>
       <p role="status" className={`mb-4 mt-1 ${message ? 'text-warn' : 'text-soft'}`}>{message || (phase === 'synced' ? 'Everything is up to date.' : 'Syncing…')}</p>
+      {waiting > 0 && <p className="mb-4 text-warn">{plural(waiting, 'picture')} saved here but not uploaded yet. It will keep trying.</p>}
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => void syncNow()}>Sync now</Button>
         <Button onClick={async () => {

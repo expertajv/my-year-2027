@@ -9,6 +9,7 @@ import { num, plural } from '../lib/format';
 import { letterLines, letterState } from '../lib/letter';
 import { confirmDelete, go, openForm, toast, useRoute } from '../ui-store';
 import { Button, Card, Checkbox, Empty, IconButton, inputClass, Menu, Progress, QuickAdd, Stepper } from '../components/ui';
+import { Picture } from '../components/Picture';
 import { DailyFocus } from '../components/DailyFocus';
 import { greetingFor } from '../data/daily';
 import { celebrate } from '../lib/fx';
@@ -302,6 +303,20 @@ function Mood({ iso, isToday }: { iso: string; isToday: boolean }) {
   );
 }
 
+/** One picture from the vision board, a different one each day. */
+function InSight({ iso }: { iso: string }) {
+  const board = useData((d) => d.board).filter((b) => b.picture);
+  const tile = board[dailyIndex(iso, board.length)];
+  if (!tile) return null;
+  return (
+    <button type="button" onClick={() => go('vision')} aria-label={`From your vision board${tile.words ? `: ${tile.words}` : ''}`} className="tile relative block h-52 w-full overflow-hidden rounded-2xl text-left">
+      <span className="tile-picture block size-full"><Picture picture={tile.picture} alt="" /></span>
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
+      <span className="absolute inset-x-0 bottom-0 p-4 text-white">{tile.words && <span className="block break-words font-display text-xl font-bold leading-tight">{tile.words}</span>}<span className="text-sm">From your vision board</span></span>
+    </button>
+  );
+}
+
 /** Sunday for the week ending, and until Wednesday if it was missed. */
 function ReviewNudge({ today }: { today: string }) {
   const reviews = useData((d) => d.reviews);
@@ -406,6 +421,7 @@ export function Today() {
           <Repeats />
         </div>
         <div className="grid min-w-0 gap-5">
+          <InSight iso={iso} />
           <HabitsToday iso={iso} />
           <Mood key={iso} iso={iso} isToday={isToday} />
           <Trackers iso={iso} />

@@ -102,3 +102,16 @@
   .pin-pulse { display: none; }
   .focus-card, .word-float, .seal { animation: none !important; }
 }
+@layer components {
+  /* ---------- Vision board ---------- */
+  .tile { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .tile > button { box-shadow: 0 14px 34px -20px #000; transition: box-shadow 0.35s; }
+  .tile:hover > button { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, transparent), 0 0 44px -10px var(--accent); }
+  .tile.is-over > button { box-shadow: 0 0 0 3px var(--accent); }
+  .tile-picture { transition: scale 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .tile:hover .tile-picture { scale: 1.07; }
+  .words-tile { background: radial-gradient(120% 120% at 15% 0%, color-mix(in srgb, var(--accent) 38%, #0d130f), #0d130f 72%); }
+  .viewer { animation: fade 1s ease-out; }
+  .viewer.is-playing { animation: fade 1s ease-out, drift 8s ease-out both; }
+}
+@keyframes drift { from { scale: 1; } to { scale: 1.1; } }

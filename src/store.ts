@@ -109,7 +109,7 @@ export const updateTasks = (iso: string, recipe: (day: Draft<DayData>, d: Draft<
 export const updateWeek = (monday: string, recipe: (week: Draft<WeekData>, d: Draft<AppData>) => void) =>
   update((d) => recipe((d.weeks[monday] ??= emptyWeek()), d));
 
-export function readBackup(raw: string): { data: AppData } | { error: string } {
+export function readBackup(raw: string): { data: AppData; pictures?: unknown } | { error: string } {
   let json: unknown;
   try {
     json = JSON.parse(raw);
@@ -117,7 +117,7 @@ export function readBackup(raw: string): { data: AppData } | { error: string } {
     return { error: 'That file is not valid JSON. Choose a file made with Export.' };
   }
   const result = AppDataSchema.safeParse(json);
-  if (result.success) return { data: result.data };
+  if (result.success) return { data: result.data, pictures: (json as { pictures?: unknown }).pictures };
   const issue = result.error.issues[0];
   const where = issue?.path.join(' › ');
   return { error: `That file does not match this planner${where ? ` (problem at ${where})` : ''}. Nothing was changed.` };
