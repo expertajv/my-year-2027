@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from 'react';
-import { CalendarCheck, CalendarDays, CalendarRange, Flame, Globe, House, Mail, Menu as MenuIcon, Settings as Cog, Target, Type, Wallet, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarRange, ChartColumn, Flame, Globe, House, Mail, Menu as MenuIcon, Settings as Cog, Target, Type, Wallet, type LucideIcon } from 'lucide-react';
 import { useData, useStore, useTasks } from './store';
 import { TABS, go, useRoute, type Tab } from './ui-store';
 import { contrast } from './lib/format';
@@ -15,6 +15,7 @@ import { TONE_INFO } from './data/themes';
 import { Today } from './tabs/Today';
 import { Week } from './tabs/Week';
 import { Habits } from './tabs/Habits';
+import { Trends } from './tabs/Trends';
 import { Vision } from './tabs/Vision';
 import { Words } from './tabs/Words';
 import { Letter } from './tabs/Letter';
@@ -28,6 +29,7 @@ const INFO: Record<Tab, { label: string; icon: LucideIcon; view: ComponentType }
   today: { label: 'Today', icon: CalendarCheck, view: Today },
   week: { label: 'Week', icon: CalendarRange, view: Week },
   habits: { label: 'Habits', icon: Flame, view: Habits },
+  trends: { label: 'Trends', icon: ChartColumn, view: Trends },
   vision: { label: 'Vision', icon: Target, view: Vision },
   words: { label: 'Words', icon: Type, view: Words },
   letter: { label: 'Letter', icon: Mail, view: Letter },

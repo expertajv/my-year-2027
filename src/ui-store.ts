@@ -50,7 +50,7 @@ export const toast = (text: string) => {
   timer = setTimeout(() => useUI.setState({ toast: null }), 3000);
 };
 
-export const TABS = ['home', 'today', 'week', 'habits', 'vision', 'words', 'letter', 'places', 'money', 'year', 'settings'] as const;
+export const TABS = ['home', 'today', 'week', 'habits', 'trends', 'vision', 'words', 'letter', 'places', 'money', 'year', 'settings'] as const;
 export type Tab = (typeof TABS)[number];
 // "#/today/2027-03-04" opens Today on that date.
 const readHash = (): { tab: Tab; arg: string | null } => {
