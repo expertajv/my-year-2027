@@ -19,7 +19,8 @@ const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 export const PRIORITY_LABEL: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 const priorityOptions = PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p] }));
 const PRIORITY_STYLE: Record<Priority, string> = { high: 'text-accent font-semibold', medium: 'text-ink', low: 'text-soft' };
-const nextTask = (tasks: TaskItem[]) => tasks.filter((t) => !t.done).sort((a, b) => RANK[a.priority] - RANK[b.priority])[0];
+export const sortByPriority = (tasks: TaskItem[]) => [...tasks].sort((a, b) => RANK[a.priority] - RANK[b.priority]);
+const nextTask = (tasks: TaskItem[]) => sortByPriority(tasks.filter((t) => !t.done))[0];
 
 function taskForm(iso: string, where: 'day' | 'later', task?: TaskItem) {
   openForm({
@@ -239,7 +240,7 @@ function Schedule({ iso, nowTime }: { iso: string; nowTime: string | null }) {
   );
 }
 
-const TRACKERS: Record<TrackerKey, { label: string; unit: string; step: number; max: number; whole?: boolean }> = {
+export const TRACKERS: Record<TrackerKey, { label: string; unit: string; step: number; max: number; whole?: boolean }> = {
   water: { label: 'Water', unit: 'glasses', step: 1, max: 50, whole: true },
   sleep: { label: 'Sleep', unit: 'hours', step: 0.5, max: 24 },
   training: { label: 'Training', unit: 'days this week', step: 1, max: 1, whole: true },

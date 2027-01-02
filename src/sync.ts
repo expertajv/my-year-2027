@@ -91,7 +91,7 @@ const PUT_BACK_EVERY = 10 * 60_000;
 const putBack = new Map<string, number>();
 
 const blank = (v: unknown) => typeof v === 'object' && v !== null && Object.keys(v).length === 0;
-export const myPictures = (d: AppData) => [...new Set(d.board.filter((b) => b.picture.startsWith('mine:')).map((b) => b.picture.slice(5)))];
+export const myPictures = (d: AppData) => [...new Set([...d.board.map((b) => b.picture), d.look.photo ?? ''].filter((p) => p.startsWith('mine:')).map((p) => p.slice(5)))];
 
 class NewerData extends Error {}
 function applyRemote(rows: Row[], meta: Meta) {
@@ -165,8 +165,8 @@ export function syncNow(): Promise<void> {
             meta = readMeta() ?? { userId: userId!, parts: {} };
           }
           await round(meta);
-          // Only tidy when the board really is what the account holds.
-          void syncPictures(myPictures(useStore.getState().data), meta.parts.board?.value != null);
+          // Only tidy when the board and background really are what the account holds.
+          void syncPictures(myPictures(useStore.getState().data), meta.parts.board?.value != null && meta.parts.look?.value != null);
         });
         if (useSync.getState().phase === 'choose') return;
         set({ phase: 'synced', message: '' });

@@ -48,12 +48,12 @@ export const toast = (text: string) => {
   timer = setTimeout(() => useUI.setState({ toast: null }), 3000);
 };
 
-export const TABS = ['today', 'week', 'habits', 'vision', 'words', 'letter', 'places', 'money', 'year', 'settings'] as const;
+export const TABS = ['home', 'today', 'week', 'habits', 'vision', 'words', 'letter', 'places', 'money', 'year', 'settings'] as const;
 export type Tab = (typeof TABS)[number];
 // "#/today/2027-03-04" opens Today on that date.
 const readHash = (): { tab: Tab; arg: string | null } => {
   const [tab, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  return { tab: TABS.find((t) => t === tab) ?? 'today', arg: arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : null };
+  return { tab: TABS.find((t) => t === tab) ?? 'home', arg: arg && /^\d{4}-\d{2}-\d{2}$/.test(arg) ? arg : null };
 };
 export const go = (tab: Tab, arg?: string) => { location.hash = `/${tab}${arg ? `/${arg}` : ''}`; };
 export function useRoute() {

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from 'react';
-import { CalendarCheck, CalendarDays, CalendarRange, Flame, Globe, Mail, Menu as MenuIcon, Settings as Cog, Target, Type, Wallet, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarRange, Flame, Globe, House, Mail, Menu as MenuIcon, Settings as Cog, Target, Type, Wallet, type LucideIcon } from 'lucide-react';
 import { useData, useStore, useTasks } from './store';
 import { TABS, go, useRoute, type Tab } from './ui-store';
 import { contrast } from './lib/format';
@@ -10,6 +10,8 @@ import { useSync } from './sync';
 import { useToday } from './lib/date';
 import { DialogHost } from './components/dialogs';
 import { Button } from './components/ui';
+import { Home } from './tabs/Home';
+import { TONE_INFO } from './data/themes';
 import { Today } from './tabs/Today';
 import { Week } from './tabs/Week';
 import { Habits } from './tabs/Habits';
@@ -22,6 +24,7 @@ import { Year } from './tabs/Year';
 import { Settings } from './tabs/Settings';
 
 const INFO: Record<Tab, { label: string; icon: LucideIcon; view: ComponentType }> = {
+  home: { label: 'Home', icon: House, view: Home },
   today: { label: 'Today', icon: CalendarCheck, view: Today },
   week: { label: 'Week', icon: CalendarRange, view: Week },
   habits: { label: 'Habits', icon: Flame, view: Habits },
@@ -33,12 +36,13 @@ const INFO: Record<Tab, { label: string; icon: LucideIcon; view: ComponentType }
   year: { label: 'Year', icon: CalendarDays, view: Year },
   settings: { label: 'Settings', icon: Cog, view: Settings },
 };
-const MOBILE: Tab[] = ['today', 'week', 'vision', 'money'];
+const MOBILE: Tab[] = ['home', 'today', 'vision', 'money'];
 const REST = TABS.filter((t) => !MOBILE.includes(t));
 
 export function App() {
   const { tab, arg } = useRoute();
   const { year, accent, sky } = useData((d) => d.settings);
+  const tone = TONE_INFO[useData((d) => d.look.tone ?? 'moss')];
   const saveFailed = useStore((s) => s.saveFailed);
   const rescued = useStore((s) => s.rescued);
   const [more, setMore] = useState(false);
@@ -61,9 +65,11 @@ export function App() {
     root.setProperty('--accent', accent);
     root.setProperty('--on-accent', contrast(accent, '#0a0c0a') >= 4.5 ? '#0a0c0a' : '#ffffff');
     document.documentElement.dataset.sky = sky;
-  }, [accent, sky]);
+    for (const k of ['ground', 'card', 'raised', 'line'] as const) root.setProperty(`--color-${k}`, tone[k]);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', tone.ground);
+  }, [accent, sky, tone]);
   useEffect(() => {
-    document.title = tab === 'today' ? `${year} is my year` : `${INFO[tab].label} · ${year} is my year`;
+    document.title = tab === 'home' ? `${year} is my year` : `${INFO[tab].label} · ${year} is my year`;
   }, [tab, year]);
   useEffect(() => { window.scrollTo(0, 0); setMore(false); }, [tab, arg]);
   useEffect(() => {

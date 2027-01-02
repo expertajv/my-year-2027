@@ -1,17 +1,16 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Check, Download, RotateCcw, Upload } from 'lucide-react';
+import { Download, RotateCcw, Upload } from 'lucide-react';
 import { readBackup, replaceAll, RESCUE_KEY, resetToSeed, update, useData, useStore } from '../store';
 import { TRACKER_KEYS, type TrackerKey } from '../model';
 import { toISO } from '../lib/date';
-import { contrast, plural } from '../lib/format';
+import { plural } from '../lib/format';
 import { askConfirm, toast } from '../ui-store';
 import { asideCopy, cloudReady, showSignIn, myPictures, signOut, syncNow, useSync } from '../sync';
 import { packPictures, unpackPictures, usePictures } from '../lib/images';
-import { SKY_MODES } from '../model';
+import { Look } from '../components/Look';
 import { SheetCard } from '../sheet/SheetCard';
 import { Button, Card, inputClass, NumberInput, PageHead } from '../components/ui';
 
-const ACCENTS = [['Green', '#3be477'], ['Lime', '#b9f227'], ['Teal', '#2fe0c0'], ['Amber', '#ffbe3d'], ['Coral', '#ff8a6b'], ['White', '#f2f5f2']] as const;
 const TARGETS: Record<TrackerKey, { label: string; max: number; whole?: boolean }> = {
   water: { label: 'Water, glasses a day', max: 50, whole: true },
   sleep: { label: 'Sleep, hours a night', max: 24 },
@@ -30,20 +29,14 @@ function download(name: string, text: string) {
 }
 
 export function Settings() {
-  const { name, year, accent, targets, sky } = useData((d) => d.settings);
+  const { name, year, targets } = useData((d) => d.settings);
   const [nameDraft, setNameDraft] = useState(name);
-  const [accentError, setAccentError] = useState('');
   const [importError, setImportError] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const synced = useSync((s) => !!s.email);
   const aside = asideCopy();
   const rescue = localStorage.getItem(RESCUE_KEY);
 
-  const setAccent = (hex: string) => {
-    if (contrast(hex, '#121512') < 4.5) return setAccentError('Too dark to read on a black background. Try a brighter one.');
-    setAccentError('');
-    update((d) => { d.settings.accent = hex; });
-  };
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     e.target.value = '';
@@ -70,6 +63,7 @@ export function Settings() {
     <>
       <PageHead title="Settings" />
       <div className="grid items-start gap-5 lg:grid-cols-2">
+        <Look />
         <Card title="You">
           <label htmlFor="name" className="mb-1 block text-sm font-medium">Name</label>
           <input id="name" value={nameDraft} maxLength={40} aria-invalid={!nameDraft.trim()} aria-describedby="name-note" className={inputClass}
@@ -80,29 +74,6 @@ export function Settings() {
             <span><span className="block font-medium">Year</span><span className="text-sm text-soft">Months of other years are kept, not deleted.</span></span>
             <YearInput year={year} />
           </div>
-        </Card>
-
-        <Card title="Accent colour">
-          <div role="group" aria-label="Accent colour" className="flex flex-wrap gap-3">
-            {ACCENTS.map(([label, hex]) => (
-              <button key={hex} type="button" aria-label={label} title={label} aria-pressed={accent === hex} onClick={() => setAccent(hex)} style={{ background: hex }} className={`grid size-11 place-items-center rounded-full text-ground transition hover:scale-110 ${accent === hex ? 'ring-2 ring-ink ring-offset-3 ring-offset-card' : ''}`}>
-                {accent === hex && <Check size={20} strokeWidth={3} aria-hidden />}
-              </button>
-            ))}
-          </div>
-          <label className="mt-5 flex items-center justify-between gap-3">Your own colour
-            <input type="color" value={accent} onChange={(e) => setAccent(e.target.value)} className="h-11 w-16 cursor-pointer rounded-lg border border-line bg-ground p-1" />
-          </label>
-          {accentError && <p role="alert" className="mt-2 text-sm text-danger">{accentError}</p>}
-        </Card>
-
-        <Card title="Background">
-          <div role="group" aria-label="Background" className="grid grid-cols-3 gap-2">
-            {SKY_MODES.map((m) => (
-              <button key={m} type="button" aria-pressed={sky === m} onClick={() => update((d) => { d.settings.sky = m; })} className={`min-h-11 rounded-xl border text-sm transition ${sky === m ? 'border-accent font-semibold text-accent' : 'border-line text-soft hover:border-edge hover:text-ink'}`}>{{ full: 'Moving', calm: 'Still', off: 'Plain' }[m]}</button>
-            ))}
-          </div>
-          <p className="mt-3 text-sm text-soft">The sky follows the time of day and gets brighter as you finish things. Still and Plain also turn off the sparks and save battery.</p>
         </Card>
 
         <SyncCard />

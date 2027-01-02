@@ -1,5 +1,5 @@
-// Copies the planner into the person's Google Sheet, one way, through a small
-// script they add to that sheet. Whole tabs are sent and matched by row ID, so
+// Copies the planner into the person's Google Sheet through a small script they
+// add to that sheet, and carries out what is written in its Inbox tab. Whole tabs are sent and matched by row ID, so
 // sending twice, or from two devices, changes nothing.
 import { create } from 'zustand';
 import { SHEET_SCRIPT, type AppData } from '../model';
@@ -7,14 +7,18 @@ import { useStore } from '../store';
 import { useSync } from '../sync';
 import { toISO } from '../lib/date';
 import { sheetTabs } from './rows';
+import { answer, type Ask } from './inbox';
+import { toast } from '../ui-store';
 
 const KEY = 'my-year-planner-sheet';
 const WAIT = 6_000; // after the last change
 const GAP = 20_000; // between sends
 const FULL_EVERY = 12 * 3_600_000; // puts right anything two devices sent out of order
 
-interface Sent { url: string; tabs: Record<string, string>; fullAt: number; at: number }
-export const useSheet = create<{ state: 'idle' | 'sending' | 'failed'; at: number; message: string }>(() => ({ state: 'idle', at: readSent('').at, message: '' }));
+/** `told` holds answers for the Inbox until the sheet has them. */
+interface Sent { url: string; tabs: Record<string, string>; fullAt: number; at: number; v?: number; told?: { id: string; text: string }[] }
+export const SCRIPT_VERSION = 2;
+export const useSheet = create<{ state: 'idle' | 'sending' | 'failed'; at: number; message: string; v: number }>(() => ({ state: 'idle', at: readSent('').at, message: '', v: readSent('').v ?? 0 }));
 
 function readSent(url: string): Sent {
   const none = { url, tabs: {}, fullAt: 0, at: 0 };
@@ -30,7 +34,7 @@ function print(s: string) {
   return `${s.length}.${a >>> 0}.${b >>> 0}`;
 }
 
-interface Reply { ok: boolean; error?: string; name: string; open: string; done: string[]; problems: string[] }
+interface Reply { ok: boolean; error?: string; name: string; open: string; done: string[]; problems: string[]; v?: number; inbox?: Ask[] }
 async function post(url: string, body: unknown): Promise<Reply> {
   let text: string;
   try {
@@ -47,7 +51,7 @@ async function post(url: string, body: unknown): Promise<Reply> {
 /** Checks the link works before it is saved. */
 export async function tryConnect(url: string): Promise<{ name: string; open: string }> {
   if (!SHEET_SCRIPT.test(url)) throw new Error('That isn’t the script’s link. It starts with https://script.google.com/ and ends in /exec.');
-  const { name, open } = await post(url, { tabs: [] });
+  const { name, open } = await post(url, { tabs: [], inbox: true });
   return { name, open };
 }
 
@@ -64,28 +68,45 @@ export async function sendToSheet(everything = false): Promise<void> {
     const sent = readSent(url);
     const all = everything || Date.now() - sent.fullAt > FULL_EVERY;
     const tabs = sheetTabs(data, toISO(new Date())).map((t) => ({ t, mark: print(JSON.stringify(t)) })).filter(({ t, mark }) => all || sent.tabs[t.name] !== mark);
-    if (!tabs.length) return;
+    const told = sent.told ?? [];
+    // Only the newer script has an Inbox to look in.
+    if (!tabs.length && (sent.v ?? 0) < 2) return;
     lastTry = Date.now();
-    useSheet.setState({ state: 'sending' });
+    if (tabs.length) useSheet.setState({ state: 'sending' });
     try {
-      const r = await post(url, { tabs: tabs.map((x) => x.t) });
+      const r = await post(url, { tabs: tabs.map((x) => x.t), inbox: true, results: told });
       if (useStore.getState().data.sheet.url !== url) return useSheet.setState({ state: 'idle', message: '' });
       for (const { t, mark } of tabs) if (r.done.includes(t.name)) sent.tabs[t.name] = mark;
       if (all) sent.fullAt = Date.now();
       sent.at = Date.now();
-      localStorage.setItem(KEY, JSON.stringify(sent));
-      useSheet.setState({ state: r.problems.length ? 'failed' : 'idle', at: sent.at, message: r.problems.join(' ') });
+      sent.v = r.v ?? 1;
+      const keep = () => localStorage.setItem(KEY, JSON.stringify(sent));
+      sent.told = [];
+      keep();
+      useSheet.setState({ state: r.problems.length ? 'failed' : 'idle', at: sent.at, message: r.problems.join(' '), v: sent.v });
+      const asks = r.inbox ?? [];
+      for (const ask of asks) {
+        // Something already done here but not yet marked in the sheet is not done twice.
+        const before = told.find((x) => x.id === ask.id);
+        sent.told.push(before ?? { id: ask.id, text: answer(ask, toISO(new Date())) });
+        keep();
+      }
+      if (asks.length) {
+        toast(asks.length === 1 ? `From your sheet: ${sent.told[0]!.text}` : `${asks.length} requests from your sheet`);
+        clearTimeout(timer);
+        timer = setTimeout(() => void sendToSheet(), 2_500);
+      }
     } catch (e) {
       useSheet.setState({ state: 'failed', message: (e as Error).message });
     }
   });
 }
 const soon = () => { clearTimeout(timer); timer = setTimeout(() => void sendToSheet(), Math.max(WAIT, lastTry + GAP - Date.now())); };
-export const forgetSheet = () => { localStorage.removeItem(KEY); useSheet.setState({ state: 'idle', at: 0, message: '' }); };
+export const forgetSheet = () => { localStorage.removeItem(KEY); useSheet.setState({ state: 'idle', at: 0, message: '', v: 0 }); };
 
 useStore.subscribe((s, old) => { if (s.data !== old.data && s.data.sheet.url) soon(); });
 useSync.subscribe((s, old) => { if (s.phase !== old.phase && s.phase === 'synced') { if (Date.now() - lastTry > GAP) soon(); } });
 window.addEventListener('online', soon);
-// Retries after a failure, and picks up a new day.
+// Looks in the Inbox, retries after a failure, and picks up a new day.
 setInterval(() => { if (!document.hidden && Date.now() - lastTry > 55_000) void sendToSheet(); }, 60_000);
 soon();

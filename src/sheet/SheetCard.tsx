@@ -3,21 +3,56 @@ import { Copy, ExternalLink } from 'lucide-react';
 import { update, useData } from '../store';
 import { askConfirm, toast } from '../ui-store';
 import { Button, Card, Checkbox, inputClass } from '../components/ui';
-import { forgetSheet, sendToSheet, tryConnect, useSheet } from './send';
+import { forgetSheet, SCRIPT_VERSION, sendToSheet, tryConnect, useSheet } from './send';
 import script from './script.gs?raw';
 
 const when = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
+const copy = async (text: string, what: string) => {
+  try { await navigator.clipboard.writeText(text); toast(`${what} copied`); } catch { toast('Could not copy. Select the text and copy it.'); }
+};
+const Script = () => <details className="mt-2 text-sm"><summary className="cursor-pointer text-soft">Show the script</summary><pre className="mt-2 max-h-56 overflow-auto rounded-xl border border-line bg-ground p-3 text-xs">{script}</pre></details>;
+
+const FOR_ASSISTANT = (link: string) => `You can update my planner through my Google Sheet: ${link || '(paste the sheet link here)'}
+
+To change a task, add one new row at the bottom of the tab called "Inbox". Fill in only these columns:
+- Action: Add, Done, Not done or Move
+- Task: the task's name. For Done, Not done and Move, use the exact name from the "Tasks" tab.
+- Date: written like 2027-01-31. Leave it empty for today. Move needs the new date.
+- Priority: High, Medium or Low (only for Add, optional)
+
+Leave Status and ID empty. My planner does the request the next time it is open and writes the result in Status. If Status says something went wrong, add a new corrected row.
+Never edit the other tabs, because the planner writes over them. You can read them to see my tasks, habits, goals and money.`;
+
 export function SheetCard() {
   const sheet = useData((d) => d.sheet);
-  const { state, at, message } = useSheet();
+  const { state, at, message, v } = useSheet();
   if (!sheet.url) return <Connect />;
   return (
     <Card title="Google Sheet">
       <p role="status" className={state === 'failed' ? 'text-warn' : 'text-soft'}>
         {state === 'sending' ? 'Sending…' : state === 'failed' ? `${message} It will keep trying.` : at ? `Up to date. Last sent from this device ${when.format(at)}.` : 'Connected. Changes are sent within about a minute.'}
       </p>
-      <p className="mt-2 text-sm text-soft">Changes go from the planner to the sheet only. Your letter and pictures are never sent.</p>
+      <p className="mt-2 text-sm text-soft">Your letter and pictures are never sent.</p>
+      {v > 0 && v < SCRIPT_VERSION && (
+        <div className="mt-4 rounded-xl border border-warn p-4">
+          <h3 className="text-base font-semibold">Update the script to add tasks from the sheet</h3>
+          <ol className="my-3 grid list-decimal gap-2 pl-5 marker:text-accent">
+            <li>In the sheet, open <strong>Extensions</strong>, then <strong>Apps Script</strong>. Replace everything with the new script and save.
+              <div className="mt-2"><Button icon={Copy} onClick={() => copy(script, 'Script')}>Copy the new script</Button></div><Script /></li>
+            <li>Choose <strong>Deploy</strong>, then <strong>Manage deployments</strong>. Press the pencil, set Version to <strong>New version</strong>, and press <strong>Deploy</strong>. The link stays the same.</li>
+          </ol>
+          <Button variant="primary" disabled={state === 'sending'} onClick={() => void sendToSheet(true)}>I’ve updated it</Button>
+        </div>
+      )}
+      {v >= 2 && (
+        <div className="mt-4 rounded-xl border border-line p-4">
+          <h3 className="text-base font-semibold">Add tasks from the sheet</h3>
+          <p className="mt-1 text-sm text-soft">Write a row in the sheet’s <strong className="text-ink">Inbox</strong> tab: Add, Done, Not done or Move. It reaches the planner within about a minute while the planner is open. The other tabs are written by the planner, so changes there don’t stick.</p>
+          <p className="mb-3 mt-2 text-sm text-soft">An AI assistant that can edit your Google Sheets can do this for you. Give it these instructions.</p>
+          <Button icon={Copy} onClick={() => copy(FOR_ASSISTANT(sheet.open ?? ''), 'Instructions')}>Copy instructions for an assistant</Button>
+        </div>
+      )}
       <div className="my-4 flex items-center gap-3">
         <Checkbox label="Include my daily journal lines" checked={!!sheet.journal} onChange={() => update((d) => { d.sheet.journal = !d.sheet.journal; })} />
         <span aria-hidden>Include my daily journal lines</span>
@@ -56,17 +91,14 @@ function Connect() {
     }
     setBusy(false);
   };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(script); toast('Script copied'); } catch { toast('Could not copy. Select the script below and copy it.'); }
-  };
   return (
     <Card title="Google Sheet">
       <p className="mb-4 text-soft">Keep a copy of your tasks, habits, goals, money and trips in your own Google Sheet, updated as you go. Your letter and pictures are never sent. Easiest on a laptop.</p>
       <ol className="mb-4 grid list-decimal gap-2.5 pl-5 marker:text-accent">
         <li>Open a <a href="https://sheets.new" target="_blank" rel="noreferrer" className="text-accent underline underline-offset-2">new Google Sheet</a> and give it a name.</li>
         <li>In its menu choose <strong>Extensions</strong>, then <strong>Apps Script</strong>. Delete what’s there, paste this script and save.
-          <div className="mt-2"><Button icon={Copy} onClick={copy}>Copy the script</Button></div>
-          <details className="mt-2 text-sm"><summary className="cursor-pointer text-soft">Show the script</summary><pre className="mt-2 max-h-56 overflow-auto rounded-xl border border-line bg-ground p-3 text-xs">{script}</pre></details>
+          <div className="mt-2"><Button icon={Copy} onClick={() => copy(script, 'Script')}>Copy the script</Button></div>
+          <Script />
         </li>
         <li>Choose <strong>Deploy</strong>, then <strong>New deployment</strong>. Pick the type <strong>Web app</strong>, run it as <strong>Me</strong>, and give access to <strong>Anyone</strong>.</li>
         <li>Press <strong>Deploy</strong> and allow access. If Google says the app isn’t verified, choose <strong>Advanced</strong>, then go to the project. It’s your own script.</li>
@@ -80,7 +112,7 @@ function Connect() {
         </div>
         {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       </form>
-      <p className="mt-3 text-sm text-soft">Keep this link to yourself: anyone who has it could write to the sheet. It’s saved in your planner, not in the app.</p>
+      <p className="mt-3 text-sm text-soft">Keep this link to yourself: anyone who has it could write to the sheet and read what’s waiting in its Inbox. It’s saved in your planner, not in the app.</p>
     </Card>
   );
 }

@@ -3,6 +3,8 @@
  * It can only open this one sheet, nothing else in your Google account.
  * @OnlyCurrentDoc
  */
+var VERSION = 2;
+var INBOX = ['Action', 'Task', 'Date', 'Priority', 'Status', 'ID'];
 var FORMATS = {
   date: 'd mmm yyyy',
   month: 'mmm yyyy',
@@ -25,12 +27,53 @@ function doPost(e) {
     (sent.tabs || []).forEach(function (tab) {
       try { fill(book, tab); done.push(tab.name); } catch (err) { problems.push(tab.name + ': ' + err.message); }
     });
-    return reply({ ok: true, name: book.getName(), open: book.getUrl(), done: done, problems: problems });
+    var asks = [];
+    if (sent.inbox) {
+      try { asks = inbox(book, sent.results || []); } catch (err) { problems.push('Inbox: ' + err.message); }
+    }
+    return reply({ ok: true, v: VERSION, name: book.getName(), open: book.getUrl(), done: done, problems: problems, inbox: asks });
   } catch (err) {
     return reply({ ok: false, error: String(err.message || err) });
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * The one tab that goes the other way. Each row asks for one thing:
+ * Add, Done, Not done or Move. The planner does it and fills in Status.
+ */
+function inbox(book, results) {
+  var sheet = book.getSheetByName('Inbox');
+  if (!sheet) {
+    sheet = book.insertSheet('Inbox', 0);
+    sheet.getRange(1, 1, 1, 6).setValues([INBOX]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    [110, 320, 120, 100, 260].forEach(function (w, i) { sheet.setColumnWidth(i + 1, w); });
+    sheet.getRange(2, 3, sheet.getMaxRows() - 1, 1).setNumberFormat('yyyy-mm-dd');
+    sheet.hideColumns(6);
+  }
+  if (sheet.getRange(1, 1, 1, 6).getValues()[0].join('|') !== INBOX.join('|')) {
+    throw new Error('the headings were changed, so it was not read. They should be ' + INBOX.join(', ') + '.');
+  }
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var told = {}, seen = {}, asks = [];
+  results.forEach(function (r) { told[r.id] = r.text; });
+  sheet.getRange(2, 1, last - 1, 6).getValues().forEach(function (r, i) {
+    var id = String(r[5]), words = function (v) { return String(v).slice(0, 500); };
+    if (r[4] !== '' || (r[0] === '' && r[1] === '')) { if (id) seen[id] = true; return; }
+    if (id && !seen[id] && told[id]) {
+      sheet.getRange(i + 2, 5).setValue("'" + told[id]);
+    } else if (asks.length < 50) {
+      // A copied row carries the old ID along, so it gets a new one.
+      if (!id || seen[id]) { id = Utilities.getUuid().replace(/-/g, ''); sheet.getRange(i + 2, 6).setValue("'" + id); }
+      var date = Object.prototype.toString.call(r[2]) === '[object Date]' ? Utilities.formatDate(r[2], book.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : words(r[2]);
+      asks.push({ id: id, action: words(r[0]), task: words(r[1]), date: date, priority: words(r[3]) });
+    }
+    seen[id] = true;
+  });
+  return asks;
 }
 
 function reply(o) {

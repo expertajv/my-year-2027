@@ -133,18 +133,19 @@ function Investing() {
   );
 }
 
+/** A fresh month starts from the last one's budget and category names, at zero. */
+export function spendingIn(all: Record<string, SpendMonthData>, month: string): SpendMonthData {
+  if (all[month]) return all[month];
+  const earlier = Object.keys(all).filter((m) => m < month).sort().at(-1);
+  return earlier ? { budget: all[earlier]!.budget, categories: all[earlier]!.categories.map((c) => ({ ...c, amount: 0 })) } : { budget: 0, categories: [] };
+}
+
 function Spending() {
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
   const month = picked ?? monthOf(today);
   const all = useData((d) => d.money.spending);
-  const stored = all[month];
-  // A fresh month starts from the last one's budget and category names, at zero.
-  const earlier = Object.keys(all).filter((m) => m < month).sort().at(-1);
-  const data: SpendMonthData = stored ?? {
-    budget: earlier ? all[earlier]!.budget : 0,
-    categories: earlier ? all[earlier]!.categories.map((c) => ({ ...c, amount: 0 })) : [],
-  };
+  const data = spendingIn(all, month);
   const change = (recipe: (m: SpendMonthData) => void) => update((d) => {
     d.money.spending[month] ??= structuredClone(data);
     recipe(d.money.spending[month]!);
