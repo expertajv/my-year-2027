@@ -11,7 +11,8 @@ import { Button, Card, Checkbox, Empty, IconButton, Progress, QuickAdd } from '.
 import { Picture } from '../components/Picture';
 import { DailyFocus } from '../components/DailyFocus';
 import { HabitsToday } from './Habits';
-import { spendingIn } from './Money';
+import { expenseForm } from './Money';
+import { spendingIn } from '../lib/spending';
 import { PRIORITY_LABEL, sortByPriority, TRACKERS } from './Today';
 
 const More = ({ tab, children }: { tab: Tab; children: ReactNode }) => <Button variant="text" onClick={() => go(tab)}>{children}<ArrowRight size={16} aria-hidden /></Button>;
@@ -104,10 +105,11 @@ function Vision() {
 }
 
 function MoneyNow({ today }: { today: string }) {
-  const money = useData((d) => d.money);
+  const data = useData((d) => d);
+  const { money } = data;
   const year = useData((d) => d.settings.year);
   const month = monthOf(today);
-  const spend = spendingIn(money.spending, month);
+  const spend = spendingIn(data, month);
   const spent = spend.categories.reduce((n, c) => n + c.amount, 0), left = spend.budget - spent;
   const saved = money.jars.reduce((n, j) => n + j.saved, 0), target = money.jars.reduce((n, j) => n + j.target, 0);
   const invested = Object.entries(money.investing.done).filter(([m]) => m.startsWith(String(year))).reduce((n, [, x]) => n + x, 0);
@@ -127,6 +129,7 @@ function MoneyNow({ today }: { today: string }) {
           </li>
         ))}
       </ul>
+      <Button icon={Plus} className="mt-4" onClick={() => expenseForm(today, data)}>Add an expense</Button>
     </Card>
   );
 }

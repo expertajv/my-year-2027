@@ -2,6 +2,7 @@
 // and pictures are never included; daily lines only when asked for.
 import { HOUR_KEYS, SPLIT_KEYS, TRACKER_KEYS, type AppData } from '../model';
 import { addDays, addMonths, clock } from '../lib/date';
+import { spendingIn, sum } from '../lib/spending';
 import { kept, often } from '../lib/habits';
 import { tasksOn } from '../lib/repeats';
 
@@ -58,13 +59,14 @@ export function sheetTabs(d: AppData, today: string): SheetTab[] {
   ];
 
   const { jars, investing, spending, safetyNet } = d.money;
+  const months = [...new Set([...Object.keys(spending), ...d.expenses.map((e) => e.date.slice(0, 7))])].sort();
   const money: Cell[][] = [
     ...jars.map((j) => [j.id, 'Savings jar', null, j.name, j.saved, j.target, '']),
     ['invest:target', 'Investing plan', null, 'Every month', null, investing.monthlyTarget, ''],
     ...SPLIT_KEYS.map((k) => [`invest:${k}`, 'Investing plan', null, `${SPLIT[k]} (${investing.split[k]}%)`, null, Math.round(investing.monthlyTarget * investing.split[k]) / 100, '']),
     ...byDate(investing.done).map(([m, n]) => [`invested:${m}`, 'Invested', m, 'Invested', n, investing.monthlyTarget, 'Done']),
-    ...byDate(spending).flatMap(([m, s]) => [
-      [`budget:${m}`, 'Budget', m, 'Whole month', s.categories.reduce((n, c) => n + c.amount, 0), s.budget, ''],
+    ...months.map((m) => [m, spendingIn(d, m)] as const).flatMap(([m, s]) => [
+      [`budget:${m}`, 'Budget', m, 'Whole month', sum(s.categories), s.budget, ''],
       ...s.categories.map((c) => [`spent:${m}:${c.id}`, 'Spending', m, c.name, c.amount, null, '']),
     ]),
     ...safetyNet.map((c) => [`safe:${c.id}`, 'Safety net', null, c.title, null, null, c.done ? 'In place' : 'Not yet']),
@@ -86,6 +88,7 @@ export function sheetTabs(d: AppData, today: string): SheetTab[] {
     tab('Habits', [['Date', 'date'], ['Habit', 'text'], ['How often', 'short'], ['Kept', 'short']], habits),
     tab('Goals', [['Type', 'short'], ['Category', 'short'], ['Goal', 'text'], ['Next step', 'text'], ['Progress', 'percent'], ['By', 'date'], ['Target', 'number'], ['Status', 'short']], goals),
     tab('Money', [['Type', 'short'], ['Month', 'month'], ['Name', 'text'], ['Amount', 'rupees'], ['Target', 'rupees'], ['Status', 'short']], money),
+    tab('Expenses', [['Date', 'date'], ['Category', 'short'], ['Note', 'text'], ['Amount', 'rupees']], [...d.expenses].sort((a, b) => (a.date < b.date ? -1 : 1)).map((e) => [e.id, e.date, e.category, e.note, e.amount])),
     tab('Places', [['Country', 'short'], ['City', 'short'], ['Month', 'month'], ['Status', 'short'], ['Budget', 'rupees'], ['Notes', 'text']], d.trips.map((t) => [t.id, t.country, t.city, t.month, cap(t.status), t.budget, t.notes])),
     tab('Weekly', [['Week from', 'date'], ['Type', 'short'], ['Item', 'text'], ['Amount', 'number'], ['Target', 'number'], ['Notes', 'text']], weekly),
   ];

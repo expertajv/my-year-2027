@@ -15,13 +15,24 @@ const Script = () => <details className="mt-2 text-sm"><summary className="curso
 
 const FOR_ASSISTANT = (link: string) => `You can update my planner through my Google Sheet: ${link || '(paste the sheet link here)'}
 
-To change a task, add one new row at the bottom of the tab called "Inbox". Fill in only these columns:
-- Action: Add, Done, Not done or Move
-- Task: the task's name. For Done, Not done and Move, use the exact name from the "Tasks" tab.
-- Date: written like 2027-01-31. Leave it empty for today. Move needs the new date.
-- Priority: High, Medium or Low (only for Add, optional)
+To change something, add one new row at the bottom of the tab called "Inbox" for each thing. Fill in Action, Task and Date. Leave Status and ID empty.
 
-Leave Status and ID empty. My planner does the request the next time it is open and writes the result in Status. If Status says something went wrong, add a new corrected row.
+Action | what goes in Task
+Add | the new task's name. Priority can be High, Medium or Low
+Done, Not done | the task's exact name from the "Tasks" tab
+Move | the task's exact name. Date is the new date
+Spent | amount, category and a note, like: 250 Food: lunch. Use the categories in the "Money" tab when one fits
+Water | total glasses for the whole day, not just the last one, like: 6
+Sleep | hours slept, like: 7.5. Date is the day I woke up
+Reading | total minutes that day, like: 20
+Steps | total steps that day, like: 8000
+Training | Yes
+Mood | Rough, Low, Okay, Good or Great
+Habit, Habit not done | the habit's exact name from the "Habits" tab
+
+Date is written like 2027-01-31. Leave it empty for today.
+Read my numbers back to me and wait for my yes before adding a row. Never guess a number.
+My planner does the request the next time it is open and writes the result in Status. If Status says something went wrong, add a new corrected row.
 Never edit the other tabs, because the planner writes over them. You can read them to see my tasks, habits, goals and money.`;
 
 export function SheetCard() {
@@ -36,7 +47,7 @@ export function SheetCard() {
       <p className="mt-2 text-sm text-soft">Your letter and pictures are never sent.</p>
       {v > 0 && v < SCRIPT_VERSION && (
         <div className="mt-4 rounded-xl border border-warn p-4">
-          <h3 className="text-base font-semibold">Update the script to add tasks from the sheet</h3>
+          <h3 className="text-base font-semibold">Update the script to use the sheet’s Inbox</h3>
           <ol className="my-3 grid list-decimal gap-2 pl-5 marker:text-accent">
             <li>In the sheet, open <strong>Extensions</strong>, then <strong>Apps Script</strong>. Replace everything with the new script and save.
               <div className="mt-2"><Button icon={Copy} onClick={() => copy(script, 'Script')}>Copy the new script</Button></div><Script /></li>
@@ -47,8 +58,8 @@ export function SheetCard() {
       )}
       {v >= 2 && (
         <div className="mt-4 rounded-xl border border-line p-4">
-          <h3 className="text-base font-semibold">Add tasks from the sheet</h3>
-          <p className="mt-1 text-sm text-soft">Write a row in the sheet’s <strong className="text-ink">Inbox</strong> tab: Add, Done, Not done or Move. It reaches the planner within about a minute while the planner is open. The other tabs are written by the planner, so changes there don’t stick.</p>
+          <h3 className="text-base font-semibold">Update the planner from the sheet</h3>
+          <p className="mt-1 text-sm text-soft">Write a row in the sheet’s <strong className="text-ink">Inbox</strong> tab. It can add, finish or move a task, add an expense, or log water, sleep, training and habits. It reaches the planner within about a minute while the planner is open. The other tabs are written by the planner, so changes there don’t stick.</p>
           <p className="mb-3 mt-2 text-sm text-soft">An AI assistant that can edit your Google Sheets can do this for you. Give it these instructions.</p>
           <Button icon={Copy} onClick={() => copy(FOR_ASSISTANT(sheet.open ?? ''), 'Instructions')}>Copy instructions for an assistant</Button>
         </div>

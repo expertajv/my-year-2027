@@ -70,6 +70,8 @@ export const TILE_SIZES = ['small', 'wide', 'tall', 'large'] as const;
 export const MAX_BOARD = 60;
 /** `picture` is "mine:<key>" for the person's own, "library:<name>" for a built-in one, or empty for words. */
 const BoardItem = z.object({ id, picture: z.string().max(80).regex(/^(|mine:[a-z0-9]+|library:[a-z0-9-]+)$/), words: text, category: z.enum(CATEGORIES), size: z.enum(TILE_SIZES), goalId: id.nullable() });
+/** One dated expense. Counted in the month's category of the same name. */
+const Expense = z.object({ id, date: isoDate, category: z.string().min(1).max(60), amount: money, note: text });
 /** Empty means the original look. A photo takes the place of the scene. */
 const Look = z.object({ scene: z.enum(SCENES).optional(), tone: z.enum(TONES).optional(), photo: z.string().max(80).regex(/^(mine:[a-z0-9]+|library:[a-z0-9-]+)$/).optional(), dim: z.number().min(0.3).max(0.9).optional() });
 /** The web app link of the script in the person's own Google Sheet. */
@@ -124,6 +126,7 @@ export const AppDataSchema = z.object({
   board: z.array(BoardItem).default([]),
   sheet: Sheet.default({}),
   look: Look.default({}),
+  expenses: z.array(Expense).default([]),
   /** Which "these are example numbers" notes have been dismissed. */
   hiddenNotes: z.object({ week: z.boolean(), money: z.boolean() }),
 });
@@ -144,6 +147,7 @@ export type Category = (typeof CATEGORIES)[number];
 export type HabitItem = z.infer<typeof Habit>;
 export type HabitSource = (typeof HABIT_SOURCES)[number];
 export type RepeatItem = z.infer<typeof Repeat>;
+export type ExpenseItem = z.infer<typeof Expense>;
 export type Scene = (typeof SCENES)[number];
 export type Tone = (typeof TONES)[number];
 export type Priority = (typeof PRIORITIES)[number];

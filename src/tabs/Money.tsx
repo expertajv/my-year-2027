@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, Pencil, Plus } from 'lucide-react';
 import { removeById, update, useData } from '../store';
-import { newId, SPLIT_KEYS, type JarItem, type SpendMonthData, type SplitKey } from '../model';
-import { addMonths, monthName, monthOf, monthYear, useToday, yearMonths } from '../lib/date';
+import { newId, SPLIT_KEYS, type AppData, type ExpenseItem, type JarItem, type SpendMonthData, type SplitKey } from '../model';
+import { expensesIn, inCategory, spendingIn, typedSpending, type ShownCategory } from '../lib/spending';
+import { addDays, addMonths, monthName, monthOf, monthYear, shortDate, useToday, yearMonths } from '../lib/date';
 import { parseNumber, pct, rupees } from '../lib/format';
 import { celebrate } from '../lib/fx';
-import { openForm, toast } from '../ui-store';
+import { confirmDelete, openForm, toast } from '../ui-store';
 import { Button, Card, Checkbox, EditDelete, Empty, ExampleNote, IconButton, PageHead, Progress, QuickAdd } from '../components/ui';
 
 const SPLIT_LABEL: Record<SplitKey, string> = { index: 'Index funds', stocks: 'Stocks', retirement: 'Retirement', gold: 'Gold' };
@@ -133,45 +134,67 @@ function Investing() {
   );
 }
 
-/** A fresh month starts from the last one's budget and category names, at zero. */
-export function spendingIn(all: Record<string, SpendMonthData>, month: string): SpendMonthData {
-  if (all[month]) return all[month];
-  const earlier = Object.keys(all).filter((m) => m < month).sort().at(-1);
-  return earlier ? { budget: all[earlier]!.budget, categories: all[earlier]!.categories.map((c) => ({ ...c, amount: 0 })) } : { budget: 0, categories: [] };
+/** Add or edit one dated expense. */
+export function expenseForm(today: string, data: Pick<AppData, 'money' | 'expenses'>, preset: { category?: string; date?: string } = {}, old?: ExpenseItem) {
+  const names = spendingIn(data, monthOf(old?.date ?? preset.date ?? today)).categories.map((c) => c.name);
+  openForm({
+    title: old ? 'Edit expense' : 'Add an expense', submit: old ? undefined : 'Add',
+    fields: [
+      { name: 'amount', label: 'Amount (₹)', type: 'money', required: true, min: 1, value: old?.amount, half: true },
+      { name: 'date', label: 'Date', type: 'date', required: true, value: old?.date ?? preset.date ?? today, half: true },
+      { name: 'category', label: 'Category', required: true, maxLength: 60, value: old?.category ?? preset.category, suggest: names, placeholder: names[0] ?? 'Food' },
+      { name: 'note', label: 'Note', value: old?.note, placeholder: 'Lunch' },
+    ],
+    onSave: (v) => update((d) => {
+      // Match the spelling already in use, so "food" and "Food" stay one category.
+      const category = names.find((n) => n.toLowerCase() === v.category!.toLowerCase()) ?? v.category!;
+      const next = { date: v.date!, category, amount: amount(v.amount), note: v.note ?? '' };
+      const found = old && d.expenses.find((e) => e.id === old.id);
+      if (found) Object.assign(found, next);
+      else d.expenses.push({ id: newId(), ...next });
+    }),
+    onDelete: old && (() => confirmDelete(`${rupees(old.amount)} on ${old.category}`, () => update((d) => removeById(d.expenses, old.id)))),
+  });
 }
 
 function Spending() {
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
   const month = picked ?? monthOf(today);
-  const all = useData((d) => d.money.spending);
+  const all = useData((d) => d);
   const data = spendingIn(all, month);
-  const change = (recipe: (m: SpendMonthData) => void) => update((d) => {
-    d.money.spending[month] ??= structuredClone(data);
-    recipe(d.money.spending[month]!);
+  const logged = expensesIn(all, month).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const [showAll, setShowAll] = useState(false);
+  const change = (recipe: (m: SpendMonthData, d: AppData) => void) => update((d) => {
+    d.money.spending[month] ??= structuredClone(typedSpending(all.money.spending, month));
+    recipe(d.money.spending[month]!, d as AppData);
   });
   const spent = data.categories.reduce((n, c) => n + c.amount, 0);
   const left = data.budget - spent;
   const top = [...data.categories].sort((a, b) => b.amount - a.amount);
   const most = Math.max(...top.map((c) => c.amount), 1);
 
-  const categoryForm = (c?: SpendMonthData['categories'][number]) => openForm({
+  const categoryForm = (c?: ShownCategory) => openForm({
     title: c ? 'Edit category' : 'Add a category',
     fields: [
-      { name: 'name', label: 'Category', required: true, value: c?.name },
-      { name: 'amount', label: `Spent in ${monthName(month)} (₹)`, type: 'money', required: true, value: c?.amount ?? 0 },
+      { name: 'name', label: 'Category', required: true, maxLength: 60, value: c?.name },
+      { name: 'amount', label: `Spent in ${monthName(month)} (₹)`, type: 'money', required: true, min: c?.logged, value: c?.amount ?? 0, hint: c?.logged ? `${rupees(c.logged)} of this comes from the expenses listed below.` : undefined },
     ],
-    onSave: (v) => change((m) => {
-      const next = { name: v.name!, amount: amount(v.amount) };
+    validate: (v) => (data.categories.some((x) => x.id !== c?.id && x.name.toLowerCase() === v.name!.toLowerCase()) ? { name: 'There is already a category with that name.' } : {}) as Record<string, string>,
+    onSave: (v) => change((m, d) => {
+      const next = { name: v.name!, amount: Math.round((amount(v.amount) - (c?.logged ?? 0)) * 100) / 100 };
+      if (c) for (const e of d.expenses) if (monthOf(e.date) === month && inCategory(e, c.name)) e.category = next.name;
       const found = c && m.categories.find((x) => x.id === c.id);
       if (found) Object.assign(found, next);
       else m.categories.push({ id: newId(), ...next });
     }),
   });
-  const addSpend = (id: string, name: string) => openForm({
-    title: `Add to ${name}`, submit: 'Add', fields: [{ name: 'add', label: 'Amount spent (₹)', type: 'money', required: true, min: 1 }],
-    onSave: (v) => change((m) => { const x = m.categories.find((y) => y.id === id); if (x) x.amount += amount(v.add); }),
+  const removeCategory = (c: ShownCategory) => change((m, d) => {
+    removeById(m.categories, c.id);
+    d.expenses = d.expenses.filter((e) => monthOf(e.date) !== month || !inCategory(e, c.name));
   });
+  // In another month, start from its last day rather than today.
+  const when = month === monthOf(today) ? today : addDays(`${addMonths(month, 1)}-01`, -1);
   const budgetForm = () => openForm({
     title: `Budget for ${monthYear(month)}`, fields: [{ name: 'budget', label: 'Budget (₹)', type: 'money', required: true, value: data.budget }],
     onSave: (v) => change((m) => { m.budget = amount(v.budget); }),
@@ -193,24 +216,40 @@ function Spending() {
       </dl>
       <Progress label="Budget used" value={data.budget ? (spent / data.budget) * 100 : 0} warn={left < 0} />
       <div className="my-3 flex flex-wrap gap-2">
+        <Button variant="primary" icon={Plus} onClick={() => expenseForm(today, all, { date: when })}>Expense</Button>
         <Button icon={Pencil} onClick={budgetForm}>Budget</Button>
         <Button icon={Plus} onClick={() => categoryForm()}>Category</Button>
       </div>
       <h3 className="mb-1 mt-5 text-base font-semibold">Top categories</h3>
-      {top.length === 0 && <Empty>No categories yet. Add where the money goes.</Empty>}
+      {top.length === 0 && <Empty>Nothing spent yet. Add an expense, or a category for a whole month’s total.</Empty>}
       <ul>
         {top.map((c) => (
           <li key={c.id} className="py-2">
             <div className="flex items-center gap-1">
               <span className="min-w-0 flex-1 break-words">{c.name}</span>
               <span className="mr-1 font-semibold tabular-nums">{rupees(c.amount)}</span>
-              <IconButton label={`Add spending to ${c.name}`} icon={Plus} onClick={() => addSpend(c.id, c.name)} />
-              <EditDelete name={c.name} onEdit={() => categoryForm(c)} onDelete={() => change((m) => removeById(m.categories, c.id))} />
+              <IconButton label={`Add spending to ${c.name}`} icon={Plus} onClick={() => expenseForm(today, all, { category: c.name, date: when })} />
+              <EditDelete name={c.name} onEdit={() => categoryForm(c)} onDelete={() => removeCategory(c)} note={c.logged ? 'The expenses listed under it this month go too. ' : undefined} />
             </div>
             <div className="h-1.5" title={`${c.name}: ${rupees(c.amount)}, ${pct(c.amount, spent)}% of spending`}><div className="h-full bar rounded-r bg-accent transition-[width] duration-500" style={{ width: `${(c.amount / most) * 100}%` }} /></div>
           </li>
         ))}
       </ul>
+      {logged.length > 0 && <>
+        <h3 className="mb-1 mt-5 text-base font-semibold">Expenses</h3>
+        <ul>
+          {(showAll ? logged : logged.slice(0, 8)).map((e) => (
+            <li key={e.id}>
+              <button type="button" aria-label={`Edit ${rupees(e.amount)} on ${e.category}, ${shortDate(e.date)}`} onClick={() => expenseForm(today, all, {}, e)} className="flex min-h-11 w-full items-center gap-3 rounded-lg text-left transition hover:bg-raised">
+                <span className="w-14 shrink-0 text-sm text-soft">{shortDate(e.date)}</span>
+                <span className="min-w-0 flex-1 break-words">{e.category}{e.note && <span className="text-soft"> · {e.note}</span>}</span>
+                <span className="shrink-0 font-semibold tabular-nums">{rupees(e.amount)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {logged.length > 8 && <Button variant="text" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer' : `Show all ${logged.length}`}</Button>}
+      </>}
     </Card>
   );
 }

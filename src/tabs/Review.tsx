@@ -5,6 +5,7 @@ import type { AppData } from '../model';
 import { addDays, monthName, monthOf, shortDate, useToday, weekDays, weekdayShort, longDate } from '../lib/date';
 import { kept } from '../lib/habits';
 import { tasksOn } from '../lib/repeats';
+import { spendingIn, sum } from '../lib/spending';
 import { num, plural, rupees } from '../lib/format';
 import { celebrate } from '../lib/fx';
 import { go, toast } from '../ui-store';
@@ -46,8 +47,11 @@ export function Review({ monday }: { monday: string }) {
   const now = sumUp(data, monday, today), before = sumUp(data, last, today);
   const hadWeek = weekDays(last).some((iso) => data.days[iso]);
   const month = monthOf(sunday <= today ? sunday : today);
-  const spend = data.money.spending[month];
-  const spent = spend?.categories.reduce((n, c) => n + c.amount, 0) ?? 0;
+  const spend = spendingIn(data, month);
+  const spent = sum(spend.categories);
+  // With dated expenses the week has its own figure. Otherwise, the month so far.
+  const inWeek = (d: string) => sum(data.expenses.filter((e) => weekDays(d).includes(e.date)));
+  const thisWeek = inWeek(monday), lastWeek = inWeek(last);
   const lines = days.filter((iso) => data.days[iso]?.journal.trim());
   const write = (part: Partial<typeof review>) => update((d) => { d.reviews[monday] = { ...review, ...part }; });
   const box = (id: 'well' | 'hard', label: string, placeholder: string) => (
@@ -65,7 +69,8 @@ export function Review({ monday }: { monday: string }) {
         <Stat label="Tasks done" value={now.tasks ? `${now.done} of ${now.tasks}` : '0'} note={versus(now.done, before.done, hadWeek) || (now.tasks ? 'this week' : 'none on the list')} />
         <Stat label="Days trained" value={`${now.trained} of ${data.settings.targets.training}`} note={versus(now.trained, before.trained, hadWeek) || 'against your target'} />
         <Stat label="Average sleep" value={now.sleep === null ? '–' : `${num(now.sleep)} h`} note={now.sleep === null ? 'not logged' : `over ${plural(now.nights, 'night')}`} />
-        <Stat label={`Spent in ${monthName(month)}`} value={spend ? rupees(spent) : '–'} note={!spend ? 'nothing entered' : spend.budget ? `of ${rupees(spend.budget)} for the month` : 'month so far'} />
+        {thisWeek > 0 ? <Stat label="Spent this week" value={rupees(thisWeek)} note={lastWeek > 0 ? `${rupees(lastWeek)} the week before` : spend.budget ? `${rupees(spent)} of ${rupees(spend.budget)} this month` : 'from your expenses'} />
+          : <Stat label={`Spent in ${monthName(month)}`} value={spent ? rupees(spent) : '–'} note={!spent ? 'nothing entered' : spend.budget ? `of ${rupees(spend.budget)} for the month` : 'month so far'} />}
       </dl>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">

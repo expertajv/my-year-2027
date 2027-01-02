@@ -8,6 +8,8 @@ export interface Field {
   type?: 'text' | 'textarea' | 'number' | 'money' | 'date' | 'time' | 'select' | 'country' | 'days';
   value?: string | number | null;
   options?: { value: string; label: string }[];
+  /** Offered while typing in a text field. */
+  suggest?: string[];
   required?: boolean;
   min?: number;
   max?: number;
@@ -35,8 +37,8 @@ export const useUI = create<UI>(() => ({ form: null, confirm: null, toast: null 
 export const openForm = (form: FormRequest) => useUI.setState({ form });
 export const askConfirm = (r: Omit<ConfirmRequest, 'resolve'>) =>
   new Promise<boolean>((resolve) => useUI.setState({ confirm: { ...r, resolve } }));
-export const confirmDelete = async (what: string, run: () => void) => {
-  if (await askConfirm({ title: `Delete “${what}”?`, body: 'This can’t be undone.', action: 'Delete', danger: true })) {
+export const confirmDelete = async (what: string, run: () => void, note = '') => {
+  if (await askConfirm({ title: `Delete “${what}”?`, body: `${note}This can’t be undone.`, action: 'Delete', danger: true })) {
     run();
     toast('Deleted');
   }

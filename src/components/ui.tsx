@@ -55,11 +55,11 @@ export function IconButton({ label, icon: Icon, className = '', ...rest }: { lab
     </button>
   );
 }
-export function EditDelete({ name, onEdit, onDelete }: { name: string; onEdit: () => void; onDelete: () => void }) {
+export function EditDelete({ name, onEdit, onDelete, note }: { name: string; onEdit: () => void; onDelete: () => void; note?: string }) {
   return (
     <div className="flex shrink-0">
       <IconButton label={`Edit ${name}`} icon={Pencil} onClick={onEdit} />
-      <IconButton label={`Delete ${name}`} icon={Trash2} onClick={() => confirmDelete(name, onDelete)} />
+      <IconButton label={`Delete ${name}`} icon={Trash2} onClick={() => confirmDelete(name, onDelete, note)} />
     </div>
   );
 }

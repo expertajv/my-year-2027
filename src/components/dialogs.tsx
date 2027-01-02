@@ -113,9 +113,9 @@ function FormDialog({ form }: { form: FormRequest }) {
                 {f.type === 'textarea' ? <textarea {...props} rows={3} maxLength={f.maxLength ?? 2000} />
                   : f.type === 'select' ? <select {...props}>{f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                   : f.type === 'country' ? <><input {...props} list={`${id}-list`} autoComplete="off" /><datalist id={`${id}-list`}>{COUNTRY_NAMES.map((c) => <option key={c} value={c} />)}</datalist></>
-                  : <input {...props} maxLength={f.maxLength ?? 200} autoComplete="off"
+                  : <><input {...props} list={f.suggest?.length ? `${id}-list` : undefined} maxLength={f.maxLength ?? 200} autoComplete="off"
                       type={f.type === 'date' || f.type === 'time' ? f.type : 'text'}
-                      inputMode={f.type === 'number' || f.type === 'money' ? 'decimal' : undefined} />}
+                      inputMode={f.type === 'number' || f.type === 'money' ? 'decimal' : undefined} />{f.suggest && <datalist id={`${id}-list`}>{f.suggest.map((s) => <option key={s} value={s} />)}</datalist>}</>}
                 {errors[f.name] ? <p id={`${id}-note`} role="alert" className="mt-1 text-sm text-danger">{errors[f.name]}</p>
                   : hint && <p id={`${id}-note`} className="mt-1 text-sm text-soft">{hint}</p>}
               </div>
